@@ -67,62 +67,13 @@ test "ast-check" {
 }
 
 test "warn style" {
-    try testDiagnostics(
-        \\const foo = @import("./foo");
-    , &.{
-        .{
-            .range = .{
-                .start = .{ .line = 0, .character = 20 },
-                .end = .{ .line = 0, .character = 27 },
-            },
-            .code = .{ .string = "dot_slash_import" },
-            .severity = .Hint,
-            .source = "zls",
-            .message = .{ .string = "A ./ is not needed in imports" },
-        },
-    }, .{ .warn_style = true });
-    try testDiagnostics(
-        \\fn Foo() void {}
-        \\fn bar() type {}
-    , &.{
-        .{
-            .range = .{
-                .start = .{ .line = 0, .character = 3 },
-                .end = .{ .line = 0, .character = 6 },
-            },
-            .code = .{ .string = "bad_style" },
-            .severity = .Hint,
-            .source = "zls",
-            .message = .{ .string = "Functions should be camelCase" },
-        },
-        .{
-            .range = .{
-                .start = .{ .line = 1, .character = 3 },
-                .end = .{ .line = 1, .character = 6 },
-            },
-            .code = .{ .string = "bad_style" },
-            .severity = .Hint,
-            .source = "zls",
-            .message = .{ .string = "Type functions should be PascalCase" },
-        },
-    }, .{ .warn_style = true });
+    // Replaced by zel rules (dot-slash-import, fn-camel-case,
+    // type-fn-pascal-case); see tests/zel_diagnostics.zig.
 }
 
 test "highlight global var decls" {
-    try testDiagnostics(
-        \\var foo: u32 = undefined;
-    , &.{
-        .{
-            .range = .{
-                .start = .{ .line = 0, .character = 0 },
-                .end = .{ .line = 0, .character = 3 },
-            },
-            .code = .{ .string = "highlight_global_var_declarations" },
-            .severity = .Hint,
-            .source = "zls",
-            .message = .{ .string = "Global var declaration" },
-        },
-    }, .{ .highlight_global_var_declarations = true });
+    // Replaced by the zel rule global-var-decl; see
+    // tests/zel_diagnostics.zig.
 }
 
 test "autofix comment" {
@@ -187,5 +138,15 @@ fn testDiagnostics(
         &actual_diagnostics,
     );
 
-    try zls.testing.expectEqual(expected_diagnostics, actual_diagnostics.items);
+    // zel: rule diagnostics are covered by tests/zel_diagnostics.zig;
+    // these tests assert the ZLS-side machinery (parse, ast-check,
+    // auto-discard) only.
+    var zls_diagnostics: std.ArrayList(types.Diagnostic) = .empty;
+    for (actual_diagnostics.items) |d| {
+        if (d.source != null and std.mem.eql(u8, d.source.?, "zel")) continue;
+        try zls_diagnostics.append(allocator, d);
+    }
+    defer zls_diagnostics.deinit(allocator);
+
+    try zls.testing.expectEqual(expected_diagnostics, zls_diagnostics.items);
 }

@@ -18,7 +18,9 @@ const log = std.log.scoped(.zel);
 
 /// The rule set is a process-lifetime singleton: builtins plus `.zel/rules`
 /// cascade. Guarded because diagnostics run on worker threads. Rule
-/// hot-reload (didChangeWatchedFiles) replaces this pointer.
+/// hot-reload (didChangeWatchedFiles) replaces this pointer. Allocated
+/// from the page allocator: it outlives any one Server (tests create a
+/// Server per case with a leak-checking allocator).
 var ruleset: ?*zel.lint.RuleSet = null;
 var mutex: std.Io.Mutex = .init;
 
@@ -35,7 +37,7 @@ pub fn generateDiagnostics(
     defer mutex.unlock(server.io);
 
     if (ruleset == null) {
-        const rs = try zel.lint.RuleSet.init(server.allocator);
+        const rs = try zel.lint.RuleSet.init(std.heap.page_allocator);
         for (rs.errors.items) |e| {
             log.err("rule file error at {s}:{d}:{d}: {s}", .{ e.file_path, e.line, e.column, e.message });
         }

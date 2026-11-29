@@ -29,6 +29,7 @@ const additional_tagged_release_targets = [_]std.Target.Query{
 };
 
 pub fn build(b: *Build) !void {
+    var zel_e2e_step: *std.Build.Step = undefined;
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
@@ -162,6 +163,7 @@ pub fn build(b: *Build) !void {
                     .{ .name = "exe_options", .module = exe_options },
                     .{ .name = "known-folders", .module = known_folders_module },
                     .{ .name = "tracy", .module = zls_release_module.import_table.get("tracy").? },
+                    .{ .name = "zel", .module = zls_release_module.import_table.get("zel").? },
                     .{ .name = "zls", .module = zls_release_module },
                 },
             });
@@ -203,6 +205,7 @@ pub fn build(b: *Build) !void {
             .{ .name = "exe_options", .module = exe_options },
             .{ .name = "known-folders", .module = known_folders_module },
             .{ .name = "tracy", .module = zls_module.import_table.get("tracy").? },
+            .{ .name = "zel", .module = zls_module.import_table.get("zel").? },
             .{ .name = "zls", .module = zls_module },
         },
     });
@@ -215,6 +218,40 @@ pub fn build(b: *Build) !void {
         });
         exe.pie = pie;
         b.installArtifact(exe);
+
+        // zel: end-to-end snapshot tests — run `zel lint` against fixture
+        // trees and compare stdout byte-for-byte with checked-in .expected
+        // files, plus the exit code.
+        const e2e_step = b.step("zel-e2e", "Run zel end-to-end tests");
+        zel_e2e_step = e2e_step;
+
+        const Case = struct {
+            name: []const u8,
+            args: []const []const u8,
+            expected: []const u8,
+            exit_code: u8 = 1,
+        };
+        const cases = [_]Case{
+            .{ .name = "builtin-rules", .args = &.{ "lint", "test/fixtures/basic" }, .expected = "test/fixtures/basic.expected" },
+            .{ .name = "clean-file", .args = &.{ "lint", "test/fixtures/clean" }, .expected = "test/fixtures/clean.expected", .exit_code = 0 },
+            .{ .name = "parse-error", .args = &.{ "lint", "test/fixtures/parse_error" }, .expected = "test/fixtures/parse_error.expected" },
+            .{ .name = "noqa", .args = &.{ "lint", "test/fixtures/noqa" }, .expected = "test/fixtures/noqa.expected" },
+            .{ .name = "custom-rules", .args = &.{ "lint", "test/fixtures/custom" }, .expected = "test/fixtures/custom.expected" },
+            .{ .name = "rule-disable", .args = &.{ "lint", "test/fixtures/disable" }, .expected = "test/fixtures/disable.expected" },
+            .{ .name = "include-exclude", .args = &.{ "lint", "test/fixtures/scoped" }, .expected = "test/fixtures/scoped.expected" },
+            .{ .name = "json-format", .args = &.{ "lint", "--format=json", "test/fixtures/basic/naming.zig" }, .expected = "test/fixtures/json.expected" },
+            .{ .name = "example-project", .args = &.{ "lint", "example" }, .expected = "example/example.expected" },
+            .{ .name = "list-rules", .args = &.{ "lint", "--list-rules" }, .expected = "test/fixtures/list_rules.expected", .exit_code = 0 },
+        };
+        for (cases) |case| {
+            const run = b.addRunArtifact(exe);
+            run.setName(b.fmt("zel-e2e/{s}", .{case.name}));
+            run.setCwd(b.path("."));
+            run.addArgs(case.args);
+            run.expectExitCode(case.exit_code);
+            run.addCheck(.{ .expect_stdout_snapshot = b.path(case.expected) });
+            e2e_step.dependOn(&run.step);
+        }
     }
 
     { // zig build check
@@ -258,6 +295,9 @@ pub fn build(b: *Build) !void {
 
         // Create run steps
         addAnalysisCases(b, target, optimize, test_analysis_step, test_filters);
+
+        // zel: `zig build test` includes the e2e snapshot suite
+        test_step.dependOn(zel_e2e_step);
 
         const run_tests = b.addRunArtifact(tests);
         const run_src_tests = b.addRunArtifact(src_tests);

@@ -7,6 +7,7 @@ deinit-invalidates-self        warning  decl
 deprecated-call                warning  call
 duplicate-import               warning  file
 duplicate-switch-case          warning  expr
+dot-slash-import               info     call
 empty-catch                    warning  expr
 empty-file                     warning  file
 error-set-pascal-case          warning  decl
@@ -14,6 +15,7 @@ explicit-error-set             warning  decl
 file-struct-pascal-name        warning  file
 file-struct-this-alias         warning  decl
 fn-camel-case                  warning  decl
+global-var-decl                info     decl
 homeless-try                   error    expr
 inline-import                  warning  call
 inline-this                    warning  expr

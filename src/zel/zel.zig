@@ -11,6 +11,7 @@ pub const suppress = @import("suppress.zig");
 pub const glob = @import("glob.zig");
 pub const fsio = @import("fsio.zig");
 pub const report = @import("report.zig");
+pub const cli = @import("cli.zig");
 
 test {
     @import("std").testing.refAllDecls(@This());

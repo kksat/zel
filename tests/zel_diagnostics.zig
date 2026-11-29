@@ -1,0 +1,110 @@
+//! zel rule diagnostics over the LSP seam: asserts that builtin CEL rules
+//! publish `source = "zel"` diagnostics through
+//! `features/diagnostics.zig:generateDiagnostics` — the one seam.
+
+const std = @import("std");
+const zls = @import("zls");
+
+const Context = @import("context.zig").Context;
+
+const types = zls.lsp.types;
+
+const allocator: std.mem.Allocator = std.testing.allocator;
+
+const Expected = struct {
+    code: []const u8,
+    line: u32,
+    severity: types.Diagnostic.Severity,
+};
+
+/// Asserts that every `expected` zel diagnostic is present (same rule id,
+/// line, severity) and that no diagnostic with a code in `absent` is.
+fn testZelDiagnostics(
+    source: []const u8,
+    expected: []const Expected,
+    absent: []const []const u8,
+) !void {
+    var context: Context = try .init();
+    defer context.deinit();
+
+    const uri = try context.addDocument(.{ .source = source });
+
+    context.server.client_capabilities.supports_publish_diagnostics = true;
+    try zls.diagnostics.generateDiagnostics(context.server, context.server.document_store.getHandle(uri).?);
+
+    var actual: std.ArrayList(types.Diagnostic) = .empty;
+    try context.server.diagnostics_collection.collectLspDiagnosticsForDocumentTesting(
+        uri,
+        .@"utf-8",
+        context.arena.allocator(),
+        &actual,
+    );
+
+    var zel_diags: std.ArrayList(types.Diagnostic) = .empty;
+    for (actual.items) |d| {
+        if (d.source != null and std.mem.eql(u8, d.source.?, "zel")) {
+            try zel_diags.append(allocator, d);
+        }
+    }
+    defer zel_diags.deinit(allocator);
+
+    for (expected) |e| {
+        var found = false;
+        for (zel_diags.items) |d| {
+            if (!std.mem.eql(u8, d.code.?.string, e.code)) continue;
+            try std.testing.expectEqual(e.line, d.range.start.line);
+            try std.testing.expectEqual(e.severity, d.severity orelse unreachable);
+            found = true;
+        }
+        if (!found) {
+            std.debug.print("expected zel diagnostic '{s}' not found\n", .{e.code});
+            return error.TestUnexpectedResult;
+        }
+    }
+    for (absent) |code| {
+        for (zel_diags.items) |d| {
+            if (std.mem.eql(u8, d.code.?.string, code)) {
+                std.debug.print("zel diagnostic '{s}' should have been suppressed\n", .{code});
+                return error.TestUnexpectedResult;
+            }
+        }
+    }
+}
+
+test "fn-camel-case publishes as a zel diagnostic" {
+    try testZelDiagnostics(
+        \\fn BadName() void {}
+    , &.{
+        .{ .code = "fn-camel-case", .line = 0, .severity = .Warning },
+    }, &.{});
+}
+
+test "dot-slash-import (ported from ZLS warn_style)" {
+    try testZelDiagnostics(
+        \\const foo = @import("./foo.zig");
+    , &.{
+        .{ .code = "dot-slash-import", .line = 0, .severity = .Information },
+    }, &.{});
+}
+
+test "global-var-decl (ported from ZLS highlight_global_var_declarations)" {
+    try testZelDiagnostics(
+        \\var foo: u32 = 0;
+    , &.{
+        .{ .code = "global-var-decl", .line = 0, .severity = .Information },
+    }, &.{});
+}
+
+test "noqa suppresses per rule" {
+    try testZelDiagnostics(
+        \\fn BadName() void {} // noqa: fn-camel-case
+    , &.{
+        .{ .code = "unused-decl", .line = 0, .severity = .Warning },
+    }, &.{"fn-camel-case"});
+}
+
+test "well-formed file produces no casing diagnostics" {
+    try testZelDiagnostics(
+        \\fn goodName() void {}
+    , &.{}, &.{ "fn-camel-case", "type-fn-pascal-case" });
+}

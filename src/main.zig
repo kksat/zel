@@ -466,6 +466,16 @@ fn parseArgs(
             std.process.exit(0);
         } else if (arg_index == 0 and std.mem.eql(u8, arg, "env")) {
             try @"zls env"(io, allocator, environ_map);
+        } else if (arg_index == 0 and std.mem.eql(u8, arg, "lint")) {
+            // zel: headless CLI driving the same rule engine as the server
+            // (seam exception, docs/adr/0001)
+            var rest = std.ArrayList([]const u8).empty;
+            while (args_it.next()) |a| try rest.append(allocator, a);
+            const code = @import("zel").cli.run(io, allocator, rest.items) catch |err| blk: {
+                std.debug.print("zel lint: {s}\n", .{@errorName(err)});
+                break :blk @as(u8, 2);
+            };
+            std.process.exit(code);
         }
 
         if (std.mem.eql(u8, arg, "--config-path")) { // --config-path

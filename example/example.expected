@@ -2,6 +2,7 @@ example/src/bad.zig:1:1: warning: duplicate-import: the same module is imported 
 example/src/bad.zig:7:7: info: sorted-imports: imports are not sorted: 'std' should come before 'util.zig'
 example/src/bad.zig:9:1: warning: no-todo-comments: finish the work instead of leaving a TODO
 example/src/bad.zig:10:4: warning: fn-camel-case: function 'DoEverything' should be camelCase
+example/src/bad.zig:11:9: info: global-var-decl: global var declaration: mutable container-level state; prefer const
 example/src/bad.zig:11:9: warning: named-discard: '_status' looks like a discard but creates a binding; use '_ = expr' or a regular name
 example/src/bad.zig:14:35: warning: catch-return-error: redundant 'catch |err| return err'; use 'try' instead
 example/src/bad.zig:16:36: warning: empty-catch: empty catch silently suppresses errors; handle, propagate, or document them
@@ -15,4 +16,4 @@ example/src/util.zig:3:8: info: require-doc-comments: public function 'compute' 
 example/src/util.zig:3:8: warning: useless-error-return: function 'compute' returns an error union but can never return an error
 example/src/util.zig:7:8: info: require-doc-comments: public function 'readFile' should have a doc comment
 example/src/util.zig:8:18: warning: no-direct-file-io: take an Io/Dir parameter instead of touching the process cwd
-17 problems found
+18 problems found
