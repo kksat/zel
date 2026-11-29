@@ -29,7 +29,10 @@ behaves as ZLS does; lint diagnostics are produced exclusively by CEL rules.
 - zel tracks ZLS/Zig versions (ZLS master requires Zig 0.18-dev; zel was on
   0.17.1). Rebase discipline and the one-seam integration (replace the body
   of `features/diagnostics.zig`'s entry point, keep the diff surface
-  minimal) are how the fork stays maintainable.
+  minimal) are how the fork stays maintainable. The seam rule has an
+  explicit exception list; currently: the server identity line in
+  `Server.zig` (`serverInfo.name = "zel"`) and the executable name in
+  `build.zig`.
 - zel's own engine code should stay in a separable module so that
   relicensing it (GPL + MIT dual license) remains possible if upstreaming
   is pursued later.

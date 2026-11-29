@@ -1,0 +1,89 @@
+name: Deploy release artifacts
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  push:
+    tags:
+      - "*"
+  workflow_dispatch:
+  # When manually invocing this workflow, keep in mind that ZLS builds can't be modified after they have been published to `releases.zigtools.org/v1/zls/publish`.
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.repository_owner == 'zigtools'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # required to resolve the version string
+
+      - name: Skip if no new commits
+        if: github.event_name == 'schedule'
+        run: |
+          LAST_SUCCESS_COMMIT=$(curl -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/zigtools/zls/actions/workflows/artifacts.yml/runs?branch=master&status=success&per_page=1" | jq --raw-output ".workflow_runs[0].head_sha")
+          CURRENT_COMMIT=$(git rev-parse HEAD)
+
+          echo "Latest commit with successfull CI: $LAST_SUCCESS_COMMIT"
+          echo "Current commit: $CURRENT_COMMIT"
+
+          if [ -n "$(git tag --points-at HEAD)" ]; then
+            echo "SKIP_DEPLOY=true" >> $GITHUB_ENV
+            echo "skipped=yes" >> $GITHUB_OUTPUT
+            echo "Commit is a tag, skipping."
+          elif [ $LAST_SUCCESS_COMMIT = $CURRENT_COMMIT ]; then
+            echo "SKIP_DEPLOY=true" >> $GITHUB_ENV
+            echo "skipped=yes" >> $GITHUB_OUTPUT
+            echo "Commits are equal, skipping."
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        if: env.SKIP_DEPLOY != 'true'
+
+      - name: Install APT packages
+        if: env.SKIP_DEPLOY != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install tar 7zip s3cmd
+
+      - name: Install minisign
+        if: env.SKIP_DEPLOY != 'true'
+        run: |
+          MINISIGN_VERSION=0.12
+          wget https://github.com/jedisct1/minisign/releases/download/${MINISIGN_VERSION}/minisign-${MINISIGN_VERSION}-linux.tar.gz
+          echo "9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73  minisign-${MINISIGN_VERSION}-linux.tar.gz" | sha256sum --check
+          tar -xf minisign-${MINISIGN_VERSION}-linux.tar.gz --directory ${HOME}
+          echo "${HOME}/minisign-linux/x86_64/" >> $GITHUB_PATH
+
+      - name: Build release artifacts
+        if: env.SKIP_DEPLOY != 'true'
+        run: |
+          echo "${MINISIGN_SECRET_FILE}" > minisign.key
+          zig build release -Drelease-minisign -Doptimize=ReleaseSafe --summary all
+          rm -f minisign.key
+        env:
+          MINISIGN_SECRET_FILE: ${{ secrets.MINISIGN_SECRET_FILE }}
+
+      - name: Upload release artifacts
+        if: env.SKIP_DEPLOY != 'true'
+        run: |
+          s3cmd --add-header="cache-control: public, max-age=31536000, immutable" --add-header="If-None-Match: *" --host=${R2_ACCOUNT_ID}.r2.cloudflarestorage.com --host-bucket=${R2_ACCOUNT_ID}.r2.cloudflarestorage.com put ./zig-out/artifacts/ --recursive s3://${R2_BUCKET}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+
+      - name: Publish release
+        if: env.SKIP_DEPLOY != 'true'
+        run: |
+          set -o pipefail
+          zig run .github/workflows/prepare_release_payload.zig | curl --request POST --user admin:${ZLS_WORKER_API_TOKEN} --header "Content-Type: application/json" --data @- https://releases.zigtools.org/v1/zls/publish
+        env:
+          ZLS_WORKER_API_TOKEN: ${{ secrets.ZLS_WORKER_API_TOKEN }}
