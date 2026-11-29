@@ -65,6 +65,12 @@ pub fn end() void {
     current = null;
 }
 
+/// Reset the per-evaluation sem call budget. Called before each rule
+/// evaluation (the budget is per rule evaluation, per docs/adr/0002).
+pub fn resetBudget() void {
+    if (current) |cur| cur.calls = 0;
+}
+
 fn entryOf(handle: cel.value.Value) ?SemEntry {
     const cur = current orelse return null;
     switch (handle) {

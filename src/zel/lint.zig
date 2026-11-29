@@ -376,6 +376,7 @@ pub fn lintTree(
 
         for (rules) |rule| {
             if (!rule.compiled.meta.targets.contains(target.kind)) continue;
+            if (sem_host != null) sem.resetBudget();
             const outcome = try rule.compiled.evaluate(ea, &bindings);
             switch (outcome) {
                 .match => |msg| {

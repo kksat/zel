@@ -1492,7 +1492,12 @@ const Walker = struct {
                         }
                     },
                     .slice, .slice_open, .slice_sentinel => {
-                        const sliced = self.unwrapGrouped(ast.nodeData(unwrapped).node_and_node[0]);
+                        const sliced_node = switch (ast.nodeTag(unwrapped)) {
+                            .slice_sentinel => ast.sliceSentinel(unwrapped).ast.sliced,
+                            .slice_open => ast.sliceOpen(unwrapped).ast.sliced,
+                            else => ast.slice(unwrapped).ast.sliced,
+                        };
+                        const sliced = self.unwrapGrouped(sliced_node);
                         if (ast.nodeTag(sliced) == .identifier) {
                             const nm = self.tokenText(ast.nodeMainToken(sliced));
                             rfact.slice_of_local = self.isLocalInCurrentFn(nm);
