@@ -1,0 +1,4 @@
+zel.Disable{
+  rule: "line-length",
+  paths: ["sub/**"]
+}

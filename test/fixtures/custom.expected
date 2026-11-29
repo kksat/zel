@@ -1,0 +1,7 @@
+test/fixtures/custom/nested/deep.zig:1:7: warning: unused-decl: declaration 'b' is never used
+test/fixtures/custom/nested/deep.zig:2:1: warning: no-todo: no TODOs allowed in this project
+test/fixtures/custom/root.zig:1:7: warning: unused-decl: declaration 'a' is never used
+test/fixtures/custom/root.zig:2:1: warning: no-todo: no TODOs allowed in this project
+test/fixtures/custom/root.zig:3:4: error: no-print-fn: functions must not be named 'print*': 'printHelper'
+test/fixtures/custom/root.zig:3:4: warning: unused-decl: declaration 'printHelper' is never used
+6 problems found

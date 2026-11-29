@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "no-print-fn",
+  target: "decl",
+  severity: "error",
+  condition: node.kind == "fn" && node.name.startsWith("print"),
+  message: "functions must not be named 'print*': '" + node.name + "'"
+}

@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "no-magic-numbers",
+  target: "line",
+  severity: "info",
+  condition: node.text.contains("= 42;"),
+  message: "magic number 42",
+  include: ["src/**"],
+  exclude: ["src/generated/**"]
+}

@@ -1,0 +1,5 @@
+test/fixtures/scoped/out_of_scope.zig:1:7: warning: unused-decl: declaration 'answer' is never used
+test/fixtures/scoped/src/generated/skipme.zig:1:7: warning: unused-decl: declaration 'answer' is never used
+test/fixtures/scoped/src/in_scope.zig:1:1: info: no-magic-numbers: magic number 42
+test/fixtures/scoped/src/in_scope.zig:1:7: warning: unused-decl: declaration 'answer' is never used
+4 problems found

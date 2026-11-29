@@ -170,9 +170,14 @@ pub const RuleSet = struct {
                 },
                 .disable => |*d| {
                     defer d.deinit();
+                    // Copy the id/path lists: d's arena is freed below.
+                    var ids = try self.a().alloc([]const u8, d.info.rule_ids.len);
+                    for (d.info.rule_ids, 0..) |id, i| ids[i] = try self.a().dupe(u8, id);
+                    var paths = try self.a().alloc([]const u8, d.info.paths.len);
+                    for (d.info.paths, 0..) |p, i| paths[i] = try self.a().dupe(u8, p);
                     try self.disables.append(self.a(), .{
-                        .rule_ids = d.info.rule_ids,
-                        .paths = d.info.paths,
+                        .rule_ids = ids,
+                        .paths = paths,
                         .root_dir = try self.a().dupe(u8, zel_parent),
                     });
                 },

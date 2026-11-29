@@ -1,0 +1,2 @@
+test/fixtures/parse_error/broken.zig:1:1: error: parse-error: parse error: line 1: expected type expression, found '{'
+1 problem found

@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "no-todo",
+  target: "line",
+  severity: "warning",
+  condition: node.text.contains("TODO"),
+  message: "no TODOs allowed in this project"
+}

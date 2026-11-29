@@ -1,0 +1,4 @@
+test/fixtures/disable/alsolong.zig:1:1: warning: line-length: line is 128 characters long (maximum is 120)
+test/fixtures/disable/alsolong.zig:1:7: warning: unused-decl: declaration 'b' is never used
+test/fixtures/disable/sub/long.zig:1:7: warning: unused-decl: declaration 'a' is never used
+3 problems found

@@ -1,0 +1,122 @@
+[
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 1,
+    "column": 1,
+    "severity": "warning",
+    "rule_id": "duplicate-import",
+    "message": "the same module is imported more than once in this file"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 3,
+    "column": 7,
+    "severity": "info",
+    "rule_id": "sorted-imports",
+    "message": "imports are not sorted: 'std' should come before 'other.zig'"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 6,
+    "column": 4,
+    "severity": "warning",
+    "rule_id": "fn-camel-case",
+    "message": "function 'BadFunctionName' should be camelCase"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 6,
+    "column": 4,
+    "severity": "warning",
+    "rule_id": "unused-decl",
+    "message": "declaration 'BadFunctionName' is never used"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 8,
+    "column": 7,
+    "severity": "warning",
+    "rule_id": "var-snake-case",
+    "message": "variable 'camelCaseVar' should be snake_case"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 9,
+    "column": 7,
+    "severity": "warning",
+    "rule_id": "type-const-pascal-case",
+    "message": "type declaration 'point' should be PascalCase"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 10,
+    "column": 7,
+    "severity": "warning",
+    "rule_id": "error-set-pascal-case",
+    "message": "error set 'my_errors' should be PascalCase"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 11,
+    "column": 7,
+    "severity": "warning",
+    "rule_id": "named-discard",
+    "message": "'_result' looks like a discard but creates a binding; use '_ = expr' or a regular name"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 12,
+    "column": 7,
+    "severity": "warning",
+    "rule_id": "acronym-casing",
+    "message": "'XMLParser': acronyms follow normal casing rules (Xml, not XML)"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 13,
+    "column": 7,
+    "severity": "info",
+    "rule_id": "type-name-redundant-words",
+    "message": "type name 'UserData' contains a redundant word that adds no information"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 14,
+    "column": 7,
+    "severity": "warning",
+    "rule_id": "unused-import",
+    "message": "import 'unused_import' is never used in this file"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 15,
+    "column": 7,
+    "severity": "warning",
+    "rule_id": "prefer-annotated-init",
+    "message": "prefer 'annotated: point = .{ ... }' over 'annotated = point{ ... }'"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 22,
+    "column": 5,
+    "severity": "warning",
+    "rule_id": "no-debug-print",
+    "message": "std.debug.print should not be committed; use std.log or remove it"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 23,
+    "column": 5,
+    "severity": "warning",
+    "rule_id": "no-debug-print",
+    "message": "std.debug.print should not be committed; use std.log or remove it"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 23,
+    "column": 5,
+    "severity": "info",
+    "rule_id": "use-import-alias",
+    "message": "use the alias 'debug' instead of the qualified path 'std.debug.print'"
+  }
+]

@@ -1,0 +1,40 @@
+test/fixtures/basic/functions.zig:3:4: warning: allocator-first-param: the allocator parameter should come first
+test/fixtures/basic/functions.zig:3:4: warning: unused-decl: declaration 'allocLate' is never used
+test/fixtures/basic/functions.zig:7:4: warning: unused-decl: declaration 'retTry' is never used
+test/fixtures/basic/functions.zig:8:5: warning: try-in-return: 'return try' obscures payload coercion; assign to a local before returning
+test/fixtures/basic/functions.zig:11:4: warning: unused-decl: declaration 'catchRet' is never used
+test/fixtures/basic/functions.zig:12:21: warning: catch-return-error: redundant 'catch |err| return err'; use 'try' instead
+test/fixtures/basic/functions.zig:15:4: warning: unused-decl: declaration 'emptyCatch' is never used
+test/fixtures/basic/functions.zig:16:18: warning: empty-catch: empty catch silently suppresses errors; handle, propagate, or document them
+test/fixtures/basic/functions.zig:19:4: warning: unused-decl: declaration 'redAs' is never used
+test/fixtures/basic/functions.zig:20:20: warning: redundant-as: redundant @as cast to 'u32'; the type is already known from context
+test/fixtures/basic/functions.zig:24:4: warning: useless-error-return: function 'getU32' returns an error union but can never return an error
+test/fixtures/basic/naming.zig:1:1: warning: duplicate-import: the same module is imported more than once in this file
+test/fixtures/basic/naming.zig:3:7: info: sorted-imports: imports are not sorted: 'std' should come before 'other.zig'
+test/fixtures/basic/naming.zig:6:4: warning: fn-camel-case: function 'BadFunctionName' should be camelCase
+test/fixtures/basic/naming.zig:6:4: warning: unused-decl: declaration 'BadFunctionName' is never used
+test/fixtures/basic/naming.zig:8:7: warning: var-snake-case: variable 'camelCaseVar' should be snake_case
+test/fixtures/basic/naming.zig:9:7: warning: type-const-pascal-case: type declaration 'point' should be PascalCase
+test/fixtures/basic/naming.zig:10:7: warning: error-set-pascal-case: error set 'my_errors' should be PascalCase
+test/fixtures/basic/naming.zig:11:7: warning: named-discard: '_result' looks like a discard but creates a binding; use '_ = expr' or a regular name
+test/fixtures/basic/naming.zig:12:7: warning: acronym-casing: 'XMLParser': acronyms follow normal casing rules (Xml, not XML)
+test/fixtures/basic/naming.zig:13:7: info: type-name-redundant-words: type name 'UserData' contains a redundant word that adds no information
+test/fixtures/basic/naming.zig:14:7: warning: unused-import: import 'unused_import' is never used in this file
+test/fixtures/basic/naming.zig:15:7: warning: prefer-annotated-init: prefer 'annotated: point = .{ ... }' over 'annotated = point{ ... }'
+test/fixtures/basic/naming.zig:22:5: warning: no-debug-print: std.debug.print should not be committed; use std.log or remove it
+test/fixtures/basic/naming.zig:23:5: warning: no-debug-print: std.debug.print should not be committed; use std.log or remove it
+test/fixtures/basic/naming.zig:23:5: info: use-import-alias: use the alias 'debug' instead of the qualified path 'std.debug.print'
+test/fixtures/basic/structs.zig:2:11: warning: this-alias-named-struct: in a named struct, use the struct name 'Named' instead of a @This() alias
+test/fixtures/basic/structs.zig:2:11: warning: unused-decl: declaration 'Self' is never used
+test/fixtures/basic/structs.zig:3:8: warning: unused-decl: declaration 'method' is never used
+test/fixtures/basic/structs.zig:8:15: warning: anon-struct-this-self: in an anonymous struct, the @This() alias should be named 'Self'
+test/fixtures/basic/structs.zig:8:15: warning: unused-decl: declaration 'Counter' is never used
+test/fixtures/basic/structs.zig:14:11: warning: var-snake-case: variable 'PI' should be snake_case
+test/fixtures/basic/structs.zig:15:8: warning: unused-decl: declaration 'use' is never used
+test/fixtures/basic/structs.zig:16:15: warning: prefer-annotated-init: prefer 's: Stats = .{ ... }' over 's = Stats{ ... }'
+test/fixtures/basic/structs.zig:17:15: warning: static-via-instance: access 'PI' through the type 'Stats' instead of the instance 's'
+test/fixtures/basic/structs.zig:22:12: warning: duplicate-switch-case: duplicate switch case '1'; merge the branches
+test/fixtures/basic/structs.zig:30:5: warning: split-compound-assert: split the compound assert into separate asserts for better failure diagnostics
+test/fixtures/basic/structs.zig:31:5: warning: testing-specific-assert: use the specific std.testing assertion instead of expect(std.mem.eql, ...)
+test/fixtures/basic/structs.zig:40:5: warning: deprecated-call: call to deprecated 'oldThing'
+39 problems found

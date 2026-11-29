@@ -1,0 +1,5 @@
+test/fixtures/noqa/noqa.zig:1:7: warning: unused-import: import 'std' is never used in this file
+test/fixtures/noqa/noqa.zig:3:4: warning: unused-decl: declaration 'bad_function_name' is never used
+test/fixtures/noqa/noqa.zig:6:7: warning: unused-decl: declaration 'Fourth' is never used
+test/fixtures/noqa/noqa.zig:7:7: warning: unused-decl: declaration 'Fifth' is never used
+4 problems found
