@@ -266,22 +266,31 @@ fn lessThanString(_: void, a: []const u8, b: []const u8) bool {
 // ---------------------------------------------------------------------------
 // File discovery
 
-pub fn collectZigFiles(alloc: std.mem.Allocator, roots: []const []const u8) ![][]const u8 {
+pub const CollectError = error{ PathNotFound, OutOfMemory };
+
+pub fn collectZigFiles(alloc: std.mem.Allocator, roots: []const []const u8) CollectError![][]const u8 {
     var files = std.ArrayList([]const u8).empty;
     for (roots) |root| {
         const abs = fsio.realpathAlloc(alloc, root) catch |err| switch (err) {
             error.FileNotFound => {
                 std.debug.print("zel: path not found: {s}\n", .{root});
-                continue;
+                return error.PathNotFound;
             },
-            else => return err,
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                std.debug.print("zel: cannot resolve path {s}: {s}\n", .{ root, @errorName(err) });
+                return error.PathNotFound;
+            },
         };
         const stat = fsio.cwd().statFile(fsio.get(), abs, .{}) catch |err| switch (err) {
             error.FileNotFound => {
                 std.debug.print("zel: path not found: {s}\n", .{root});
-                continue;
+                return error.PathNotFound;
             },
-            else => return err,
+            else => {
+                std.debug.print("zel: cannot stat {s}: {s}\n", .{ root, @errorName(err) });
+                return error.PathNotFound;
+            },
         };
         if (stat.kind == .directory) {
             try walkDir(alloc, abs, &files);

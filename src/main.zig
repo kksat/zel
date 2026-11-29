@@ -87,7 +87,10 @@ pub fn main(init: std.process.Init) !void {
         try paths.append(alloc, ".");
     }
 
-    const files = try lint.collectZigFiles(alloc, paths.items);
+    const files = lint.collectZigFiles(alloc, paths.items) catch |err| switch (err) {
+        error.PathNotFound => std.process.exit(2),
+        error.OutOfMemory => return err,
+    };
     const ruleset = try lint.RuleSet.init(gpa);
 
     var all_diags = std.ArrayList(lint.Diagnostic).empty;
