@@ -25,6 +25,7 @@ const DiagnosticsCollection = @import("DiagnosticsCollection.zig");
 const semantic_tokens = @import("features/semantic_tokens.zig");
 const code_actions = @import("features/code_actions.zig");
 const diagnostics_gen = @import("features/diagnostics.zig");
+const zel_diagnostics = @import("features/zel_diagnostics.zig");
 
 const BuildOnSave = bsp.BuildOnSave;
 
@@ -587,9 +588,9 @@ fn initializedHandler(server: *Server, arena: std.mem.Allocator, notification: t
     }
 
     if (server.client_capabilities.supports_workspace_did_change_watched_files) {
-        // `{ "watchers": [ { "globPattern": "**/*.{zig,zon}" } ] }`
+        // `{ "watchers": [ { "globPattern": "**/*.{zig,zon,cel}" } ] }` (zel: also watch .cel rule files)
         var watcher: std.json.ObjectMap = .empty;
-        try watcher.putNoClobber(arena, "globPattern", .{ .string = "**/*.{zig,zon}" });
+        try watcher.putNoClobber(arena, "globPattern", .{ .string = "**/*.{zig,zon,cel}" });
         var watchers_arr: std.json.Array = try .initCapacity(arena, 1);
         watchers_arr.appendAssumeCapacity(.{ .object = watcher });
         var fs_watcher_obj: std.json.ObjectMap = .empty;
@@ -880,12 +881,17 @@ fn removeWorkspace(server: *Server, uri: Uri) void {
 
 fn didChangeWatchedFilesHandler(server: *Server, arena: std.mem.Allocator, notification: types.workspace.did_change_watched_files.Params) Error!void {
     var updated_files: usize = 0;
+    var zel_rules_changed = false; // zel: .cel rule file changed
     for (notification.changes) |change| {
         const uri = Uri.parse(arena, change.uri) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.InvalidParams,
         };
         const file_extension = std.Io.Dir.path.extension(uri.raw);
+        if (std.mem.eql(u8, file_extension, ".cel")) {
+            zel_rules_changed = true;
+            continue;
+        }
         if (!std.mem.eql(u8, file_extension, ".zig") and !std.mem.eql(u8, file_extension, ".zon")) continue;
 
         switch (change.type) {
@@ -898,6 +904,18 @@ fn didChangeWatchedFilesHandler(server: *Server, arena: std.mem.Allocator, notif
     }
     if (updated_files != 0) {
         log.debug("updated {d} watched file(s)", .{updated_files});
+    }
+
+    // zel: hot-reload rules and re-lint every open document
+    if (zel_rules_changed) {
+        zel_diagnostics.invalidateRules();
+        if (server.client_capabilities.supports_publish_diagnostics) {
+            var it: DocumentStore.HandleIterator = .{ .store = &server.document_store };
+            while (it.next()) |handle| {
+                if (!handle.lsp_synced) continue;
+                server.generateDiagnostics(handle);
+            }
+        }
     }
 }
 

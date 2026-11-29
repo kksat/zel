@@ -46,6 +46,23 @@ fn Counter() type { return struct { count: u32 = 0 }; }
 **Rationale:** at the call site `Counter()` reads like a type constructor,
 matching how the result is used.
 
+### global-var-decl — info, `decl` (ported from ZLS `highlight_global_var_declarations`)
+
+```zig
+// flagged
+var global_counter: u32 = 0;
+
+// good
+const table = .{ .entry = 1 };   // immutable container-level state
+```
+
+**Rationale:** mutable container-level state defeats `const` reasoning
+and is unsafe under comptime/multithreading. Ported from ZLS's
+hardcoded check (which flagged root `var`s as a hint); as a zel rule it
+flags container-level `var`s in any container. The
+`highlight_global_var_declarations` flag no longer gates it — use
+`zel.Disable` or noqa.
+
 ### var-snake-case — warning, `decl` (ziglint Z006, zlint case-convention)
 
 Variable and constant names are snake_case. PascalCase is allowed only when
@@ -196,6 +213,20 @@ name: []const u8,
 lowercase breaks the convention at every import site.
 
 ## Imports
+
+### dot-slash-import — info, `call` (ported from ZLS `warn_style`)
+
+```zig
+// bad
+const foo = @import("./foo.zig");
+
+// good
+const foo = @import("foo.zig");
+```
+
+**Rationale:** `./` adds nothing — sibling imports resolve without it.
+Ported from ZLS's hardcoded `dot_slash_import` check; now a normal zel
+rule (disable with `zel.Disable` or noqa, not the `warn_style` flag).
 
 ### duplicate-import — warning, `file` (ziglint Z007)
 

@@ -32,6 +32,7 @@ pub fn generateDiagnostics(
 ) !void {
     // The engine's fsio helpers need the process Io instance.
     zel.fsio.set(server.io);
+    global_io = server.io;
 
     mutex.lockUncancelable(server.io);
     defer mutex.unlock(server.io);
@@ -83,6 +84,22 @@ pub fn generateDiagnostics(
             .source = "zel",
             .message = .{ .string = d.message },
         });
+    }
+}
+
+/// The Io instance needed to lock the mutex outside a diagnostics run.
+/// Set on every generateDiagnostics call.
+var global_io: ?std.Io = null;
+
+/// Drop the cached rule set; the next diagnostics run reloads rules from
+/// disk. Called when a `.cel` file changes (didChangeWatchedFiles).
+pub fn invalidateRules() void {
+    const io = global_io orelse return;
+    mutex.lockUncancelable(io);
+    defer mutex.unlock(io);
+    if (ruleset) |rs| {
+        rs.deinit();
+        ruleset = null;
     }
 }
 

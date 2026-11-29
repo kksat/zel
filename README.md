@@ -1,18 +1,24 @@
 # zel
 
-**zel** is a Zig linter whose entire rule set is written in
-[CEL (Common Expression Language)](https://github.com/cel-expr/cel-spec),
+**zel** is a language server for Zig — a fork of
+[ZLS](https://github.com/zigtools/zls) — whose lint diagnostics are written
+in [CEL (Common Expression Language)](https://github.com/cel-expr/cel-spec),
 evaluated by the [zig-cel](https://github.com/kksat/zig-cel) engine.
 
-Every lint — the 43 builtins and any rules you write yourself — is a small
-`.cel` file. The linter parses Zig source with the standard library's
-`std.zig.Ast`, turns the AST into plain CEL values, and lets the rules decide
-what to flag. No rule logic lives in Zig; Zig only computes *facts* (names,
-references, aliases, doc comments), and the *policy* lives in CEL where you
-can read it, copy it, and change it.
+Everything except lint diagnostics works as ZLS does: completions,
+go-to-definition, hover, inlay hints, semantic tokens, formatting, build
+integration. The lint layer is zel's: every lint — the builtins and any
+rules you write yourself — is a small `.cel` file. No rule logic lives in
+Zig; Zig only computes *facts* (names, references, aliases, doc comments),
+and the *policy* lives in CEL where you can read it, copy it, and change
+it — and reload it live while the server runs.
+
+Compiler diagnostics are never CEL (see
+[docs/adr/0001](docs/adr/0001-zel-is-a-zls-fork-with-cel-diagnostics.md)):
+parse errors, `ast-check`, and build-on-save work exactly as in ZLS.
 
 ```
-$ zel example
+$ zel lint example
 example/src/bad.zig:9:1: warning: no-todo-comments: finish the work instead of leaving a TODO
 example/src/bad.zig:10:4: warning: fn-camel-case: function 'DoEverything' should be camelCase
 example/src/bad.zig:11:9: warning: named-discard: '_status' looks like a discard but creates a binding
@@ -22,28 +28,44 @@ example/src/bad.zig:11:9: warning: named-discard: '_status' looks like a discard
 The builtin rules are ports of the rule sets of
 [zlint](https://github.com/DonIsaac/zlint) (MIT) and
 [ziglint](https://github.com/baskingspot/ziglint) (MIT), reimplemented as CEL
-rules with zel's own rule ids. See [docs/rules.md](docs/rules.md) for the full
-reference, including what each rule flags, why, and how to fix it.
+rules with zel's own rule ids, plus the checks ZLS used to hardcode
+(`warn_style`, global-var highlighting). See [docs/rules.md](docs/rules.md)
+for the full reference, including what each rule flags, why, and how to fix
+it.
 
 ## Install / build
 
+zel builds against the same Zig version as ZLS master (see
+`build.zig.zon`, `minimum_zig_version`):
+
 ```
 $ zig build              # builds zel (and fetches zig-cel)
-$ zig build test         # runs the end-to-end test suite
-$ ./zig-out/bin/zel --help
+$ zig build test         # ZLS test suite + zel seam tests + e2e snapshots
+$ zig build zel-e2e      # just the e2e snapshot suite
+$ ./zig-out/bin/zel lint .
 ```
 
-zel is licensed under GPL-3.0 (see [LICENSE](LICENSE)). It builds on
-[zig-cel](https://github.com/kksat/zig-cel) (Apache-2.0) and adapts AST
-walking ideas from [zlint](https://github.com/DonIsaac/zlint) (MIT) and the
-rule-file design of [zals](https://github.com/kksat/zals) (GPL-3.0). The
-lint rule semantics are ported from zlint and ziglint (both MIT).
+Point your editor's ZLS setting at the `zel` binary (disable any editor
+feature that auto-updates ZLS — it would replace zel). The server
+identifies itself as `zel` in `initialize`.
+
+zel is licensed under GPL-3.0 (see [LICENSE](LICENSE)); the rule engine
+under `src/zel/` is dual-licensed GPL-3.0/MIT (see
+[docs/adr/0003](docs/adr/0003-dual-license-engine.md)). It builds on ZLS
+(MIT, [LICENSE-ZLS](LICENSE-ZLS)) and
+[zig-cel](https://github.com/kksat/zig-cel) (Apache-2.0, vendored patched
+under `vendor/zig-cel`). Lint rule semantics are ported from zlint and
+ziglint (both MIT) and from ZLS's own checks.
 
 ## Usage
 
 ```
-zel [options] [paths...]     lint .zig files (default: current directory)
+zel lint [options] [paths...]   lint .zig files (default: current directory)
+zel                              language server on stdio (LSP, like ZLS)
 ```
+
+Without the `lint` subcommand, zel runs as a language server and accepts
+ZLS's options and configuration (`--help`).
 
 | Option              | Meaning                                    |
 | ------------------- | ------------------------------------------ |
@@ -253,8 +275,9 @@ comment on their reported line.
 
 ## Limitations
 
-zel works on a single file's syntax tree; it does not do semantic analysis
-or cross-module resolution. Consequences:
+zel's rules run on a per-file syntax-tree projection (the same facts the
+standalone linter computed); the analyzer knowledge ZLS holds is not yet
+exposed to rules. Consequences:
 
 - reference counting (`unused-decl`, `unused-import`) counts identifier
   occurrences in the same file; a declaration used only through recursion
@@ -263,7 +286,11 @@ or cross-module resolution. Consequences:
 - rules that upstream linters implement with type information
   (`no-unresolved`, `must-return-ref`, `returned-stack-reference`,
   `unsafe-undefined` from zlint; cross-file deprecation detection from
-  ziglint Z011) are intentionally not ported.
+  ziglint Z011) are not ported yet — they are the target of the `sem.*`
+  surface (see [docs/adr/0002](docs/adr/0002-sem-surface.md));
+- ZLS's auto-discard diagnostics remain hardcoded: they are coupled to
+  code actions and need local-scope analysis the target model does not
+  expose yet.
 
 ## Development
 

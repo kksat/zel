@@ -31,8 +31,10 @@ behaves as ZLS does; lint diagnostics are produced exclusively by CEL rules.
   of `features/diagnostics.zig`'s entry point, keep the diff surface
   minimal) are how the fork stays maintainable. The seam rule has an
   explicit exception list; currently: the server identity line in
-  `Server.zig` (`serverInfo.name = "zel"`) and the executable name in
-  `build.zig`.
+  `Server.zig` (`serverInfo.name = "zel"`), the `.cel` entry in the
+  didChangeWatchedFiles watcher glob and the zel branch in its handler
+  (rule hot-reload), the `lint` subcommand dispatch in `main.zig`, and
+  the zel module wiring in `build.zig`.
 - zel's own engine code should stay in a separable module so that
   relicensing it (GPL + MIT dual license) remains possible if upstreaming
   is pursued later.
