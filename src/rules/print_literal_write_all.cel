@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "print-literal-write-all",
+  target: "call",
+  severity: "warning",
+  condition: node.callee.endsWith(".print") && node.callee != "std.debug.print" &&
+    node.arg_count == 2 && node.args[0].kind == "string" &&
+    !node.args[0].has_placeholders && node.args[1].kind == "empty_tuple",
+  message: "use writeAll to write a literal string with no placeholders"
+}

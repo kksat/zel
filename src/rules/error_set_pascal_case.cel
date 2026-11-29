@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "error-set-pascal-case",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "const" && node.init_kind == "error_set" &&
+    node.name_case in ["camel", "snake", "lower", "screaming", "other"],
+  message: "error set '" + node.name + "' should be PascalCase"
+}

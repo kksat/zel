@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "pub-exposes-private-type",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "fn" && node.is_pub &&
+    node.private_types_in_signature.size() > 0,
+  message: "public function '" + node.name + "' exposes private type '" +
+    node.private_types_in_signature[0] + "' in its signature"
+}

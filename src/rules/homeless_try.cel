@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "homeless-try",
+  target: "expr",
+  severity: "error",
+  condition: node.kind == "try" && !node.in_error_fn,
+  message: "'try' used in a function that does not return an error union"
+}

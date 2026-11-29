@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "anon-init-known-type",
+  target: "expr",
+  severity: "warning",
+  condition: node.kind == "typed_init" && node.context == "return" &&
+    node.context_type == node.type_name,
+  message: "the return type is already '" + node.type_name + "'; use an anonymous init '.{ ... }'"
+}

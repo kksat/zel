@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "static-via-instance",
+  target: "expr",
+  severity: "warning",
+  condition: node.kind == "field_access" && node.member_is_decl,
+  message: "access '" + node.member + "' through the type '" + node.receiver_type +
+    "' instead of the instance '" + node.receiver + "'"
+}

@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "inline-import",
+  target: "call",
+  severity: "warning",
+  condition: node.callee == "@import" && !node.is_top_level_init && !node.in_test,
+  message: "@import should be assigned to a top-level const, not used inline"
+}

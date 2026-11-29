@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "type-const-pascal-case",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind in ["const", "var"] && node.is_type_decl &&
+    node.init_kind in ["struct", "enum", "union", "opaque"] &&
+    node.name_case in ["camel", "snake", "lower", "screaming", "other"],
+  message: "type declaration '" + node.name + "' should be PascalCase"
+}

@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "duplicate-switch-case",
+  target: "expr",
+  severity: "warning",
+  condition: node.kind == "switch" && node.duplicate_case_items.size() > 0,
+  message: "duplicate switch case '" + node.duplicate_case_items[0] + "'; merge the branches"
+}

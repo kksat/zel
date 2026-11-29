@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "unused-import",
+  target: "decl",
+  severity: "warning",
+  condition: node.init_kind == "import" && node.references == 0 && !node.is_pub,
+  message: "import '" + node.name + "' is never used in this file"
+}

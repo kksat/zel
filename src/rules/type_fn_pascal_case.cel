@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "type-fn-pascal-case",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "fn" && node.returns_type && !node.is_discard &&
+    node.name_case in ["camel", "snake", "lower", "screaming", "other"],
+  message: "type function '" + node.name + "' should be PascalCase"
+}

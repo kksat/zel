@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "pub-exposes-private-error-set",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "fn" && node.is_pub &&
+    node.private_error_sets_in_return.size() > 0,
+  message: "public function '" + node.name + "' returns private error set '" +
+    node.private_error_sets_in_return[0] + "'"
+}

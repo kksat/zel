@@ -1,0 +1,11 @@
+zel.Rule{
+  id: "type-name-redundant-words",
+  target: "decl",
+  severity: "info",
+  condition: node.is_type_decl &&
+    (node.name.endsWith("Manager") || node.name.endsWith("Context") ||
+     node.name.endsWith("Data") || node.name.endsWith("Value") ||
+     node.name.endsWith("State") || node.name.endsWith("Utils") ||
+     node.name.endsWith("Misc")),
+  message: "type name '" + node.name + "' contains a redundant word that adds no information"
+}

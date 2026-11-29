@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "inline-this",
+  target: "expr",
+  severity: "warning",
+  condition: node.kind == "this" && !node.is_alias_init,
+  message: "inline @This(); use the struct name or assign it to a 'Self' const"
+}

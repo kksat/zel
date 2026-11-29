@@ -1,0 +1,10 @@
+zel.Rule{
+  id: "var-snake-case",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind in ["const", "var"] && !node.is_type_decl && !node.is_discard &&
+    (node.name_case in ["camel", "screaming"] ||
+     (node.name_case == "pascal" &&
+      !(node.init_kind in ["identifier", "field_access", "enum_literal", "call", "fn", "this"]))),
+  message: "variable '" + node.name + "' should be snake_case"
+}

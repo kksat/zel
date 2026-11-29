@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "no-debug-print",
+  target: "call",
+  severity: "warning",
+  condition: node.callee == "std.debug.print" && !node.in_test,
+  message: "std.debug.print should not be committed; use std.log or remove it"
+}

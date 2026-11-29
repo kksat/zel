@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "explicit-error-set",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "fn" && node.is_pub && !node.is_extern &&
+    node.return_type.startsWith("!"),
+  message: "public function '" + node.name + "' returns an inferred error set; name the error set to keep the API stable"
+}

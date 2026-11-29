@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "parse-error",
+  target: "file",
+  severity: "error",
+  condition: document.parse_errors.size() > 0,
+  message: "parse error: " + document.parse_errors[0]
+}

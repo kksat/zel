@@ -1,0 +1,10 @@
+zel.Rule{
+  id: "redundant-as",
+  target: "expr",
+  severity: "warning",
+  condition: node.kind == "as_cast" &&
+    ((node.context == "var_decl" && node.context_type == node.type_name) ||
+     (node.context == "return" && node.context_type == node.type_name) ||
+     (node.operand_kind == "as_cast" && node.operand_type_name == node.type_name)),
+  message: "redundant @as cast to '" + node.type_name + "'; the type is already known from context"
+}

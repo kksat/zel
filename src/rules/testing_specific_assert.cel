@@ -1,0 +1,22 @@
+zel.Rule{
+  id: "testing-specific-assert",
+  target: "call",
+  severity: "warning",
+  condition: node.callee == "std.testing.expect" && node.arg_count == 1 &&
+    node.args[0].kind == "call" &&
+    ((node.args[0].call_callee == "std.mem.eql" &&
+      node.args[0].call_arg_texts.size() == 3 &&
+      node.args[0].call_arg_texts[0] == "u8") ||
+     (node.args[0].call_callee == "std.mem.eql" &&
+      node.args[0].call_arg_texts.size() == 3 &&
+      node.args[0].call_arg_texts[0] != "u8") ||
+     (node.args[0].call_callee == "std.meta.eql" &&
+      node.args[0].call_arg_texts.size() == 2) ||
+     ((node.args[0].call_callee == "std.math.approxEqAbs" ||
+       node.args[0].call_callee == "std.math.approxEqRel") &&
+      node.args[0].call_arg_texts.size() == 4) ||
+     node.args[0].call_callee == "std.mem.startsWith" ||
+     node.args[0].call_callee == "std.mem.endsWith"),
+  message: "use the specific std.testing assertion instead of expect(" +
+    node.args[0].call_callee + ", ...)"
+}

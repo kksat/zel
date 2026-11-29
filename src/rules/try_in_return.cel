@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "try-in-return",
+  target: "expr",
+  severity: "warning",
+  condition: node.kind == "return_try",
+  message: "'return try' obscures payload coercion; assign to a local before returning"
+}

@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "file-struct-this-alias",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "const" && node.init_kind == "this" &&
+    node.container_kind == "file" && document.has_top_level_fields &&
+    node.name != "Self" && node.name != document.stem,
+  message: "in a file struct, the @This() alias should be '" + document.stem + "' or 'Self'"
+}

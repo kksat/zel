@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "split-compound-assert",
+  target: "call",
+  severity: "warning",
+  condition: node.callee == "std.debug.assert" && node.arg_count == 1 &&
+    node.args[0].kind == "binary_and",
+  message: "split the compound assert into separate asserts for better failure diagnostics"
+}

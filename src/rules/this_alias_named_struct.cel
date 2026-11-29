@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "this-alias-named-struct",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "const" && node.init_kind == "this" &&
+    node.container_kind == "struct" && node.container_name != "" &&
+    node.name != node.container_name,
+  message: "in a named struct, use the struct name '" + node.container_name + "' instead of a @This() alias"
+}

@@ -1,0 +1,12 @@
+zel.Rule{
+  id: "sorted-imports",
+  target: "decl",
+  severity: "info",
+  condition: node.kind == "const" && node.init_kind == "import" &&
+    node.import_prev_section >= 0 &&
+    (node.import_prev_section > node.import_section ||
+     (node.import_prev_section == node.import_section &&
+      node.import_prev_path > node.import_path)),
+  message: "imports are not sorted: '" + node.import_path + "' should come before '" +
+    node.import_prev_path + "'"
+}

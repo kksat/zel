@@ -1,0 +1,10 @@
+zel.Rule{
+  id: "allocator-first-param",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "fn" && node.params.exists(p,
+    p.type.matches("(^|[.*\\s])Allocator$") &&
+    !(p.position == 0 || (p.position == 1 && node.params[0].name == "self"))),
+  message: "the allocator parameter should come first" +
+    (node.params[0].name == "self" ? " (after 'self')" : "")
+}

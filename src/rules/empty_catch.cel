@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "empty-catch",
+  target: "expr",
+  severity: "warning",
+  condition: node.kind == "catch" && node.body_kind == "empty" && !node.in_defer,
+  message: "empty catch silently suppresses errors; handle, propagate, or document them"
+}

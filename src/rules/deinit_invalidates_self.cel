@@ -1,0 +1,11 @@
+zel.Rule{
+  id: "deinit-invalidates-self",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "fn" && node.name == "deinit" && node.params.size() > 0 &&
+    node.params[0].type.startsWith("*") &&
+    !node.assignments.exists(a, a == node.params[0].name + ".* = undefined") &&
+    !node.body_calls.exists(c, c.endsWith(".destroy") || c == "destroy"),
+  message: "deinit should invalidate the receiver with '" + node.params[0].name +
+    ".* = undefined' (or destroy it) to catch use-after-free"
+}

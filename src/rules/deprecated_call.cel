@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "deprecated-call",
+  target: "call",
+  severity: "warning",
+  condition: node.callee_doc_deprecated,
+  message: "call to deprecated '" + node.callee + "'"
+}

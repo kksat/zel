@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "named-discard",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind in ["const", "var"] && node.name.matches("^_[^_]"),
+  message: "'" + node.name + "' looks like a discard but creates a binding; use '_ = expr' or a regular name"
+}

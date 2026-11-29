@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "use-import-alias",
+  target: "call",
+  severity: "info",
+  condition: node.alias_available,
+  message: "use the alias '" + node.alias + "' instead of the qualified path '" +
+    node.callee_raw + "'"
+}

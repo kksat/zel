@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "file-struct-pascal-name",
+  target: "file",
+  severity: "warning",
+  condition: document.has_top_level_fields && document.stem_case != "pascal",
+  message: "file '" + document.name + "' declares top-level fields and should have a PascalCase name"
+}

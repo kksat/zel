@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "prefer-annotated-init",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind in ["const", "var"] && !node.has_type_annotation &&
+    node.init_kind == "typed_init",
+  message: "prefer '" + node.name + ": " + node.init_type_name + " = .{ ... }' over '" +
+    node.name + " = " + node.init_type_name + "{ ... }'"
+}

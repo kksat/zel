@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "empty-file",
+  target: "file",
+  severity: "warning",
+  condition: document.is_empty,
+  message: "file is empty"
+}

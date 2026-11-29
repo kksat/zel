@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "acronym-casing",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind in ["fn", "const", "var", "field", "param"] &&
+    node.name_case != "screaming" && node.name.matches("[A-Z]{2}"),
+  message: "'" + node.name + "': acronyms follow normal casing rules (Xml, not XML)"
+}

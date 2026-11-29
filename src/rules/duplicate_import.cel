@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "duplicate-import",
+  target: "file",
+  severity: "warning",
+  condition: document.imports.exists(i,
+    document.imports.exists(j, j.index != i.index && j.path == i.path)),
+  message: "the same module is imported more than once in this file"
+}

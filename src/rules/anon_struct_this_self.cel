@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "anon-struct-this-self",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "const" && node.init_kind == "this" &&
+    node.container_kind == "struct" && node.container_name == "" &&
+    node.name != "Self",
+  message: "in an anonymous struct, the @This() alias should be named 'Self'"
+}

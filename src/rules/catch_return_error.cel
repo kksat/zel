@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "catch-return-error",
+  target: "expr",
+  severity: "warning",
+  condition: node.kind == "catch" && node.body_kind == "return_error",
+  message: "redundant 'catch |err| return err'; use 'try' instead"
+}

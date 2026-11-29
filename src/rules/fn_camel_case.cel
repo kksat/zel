@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "fn-camel-case",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "fn" && !node.returns_type && !node.is_discard && !node.is_extern &&
+    node.name_case in ["snake", "pascal", "screaming", "other"],
+  message: "function '" + node.name + "' should be camelCase"
+}

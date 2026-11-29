@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "line-length",
+  target: "line",
+  severity: "warning",
+  condition: node.length > 120,
+  message: "line is " + string(node.length) + " characters long (maximum is 120)"
+}
