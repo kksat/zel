@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "must-return-ref",
+  target: "expr",
+  severity: "warning",
+  condition: node.kind == "return" && node.fn_returns_capacity_type &&
+    node.member_object != "" && !node.member_object.matches("^[A-Z]"),
+  message: "this returns a copy of a member of a type that records its allocation size; pass it by reference instead"
+}

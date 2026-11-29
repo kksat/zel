@@ -39,6 +39,13 @@ pub const Analysis = struct {
     targets: []Target,
     document: Value,
     has_parse_errors: bool,
+    /// AST node index per target handle (the sem surface's node table,
+    /// docs/adr/0002). Handles are evaluation-scoped: valid only while
+    /// the matching lintTree evaluation runs.
+    sem_nodes: []const usize,
+    /// File-scope declarations of the analyzed file, for cross-file
+    /// resolution (sem.decl_of).
+    decl_index: std.StringHashMap(DeclInfo),
 };
 
 const ParamFact = struct {
@@ -96,6 +103,15 @@ const DeclFact = struct {
     import_prev_section: i64,
     line: u32,
     column: u32,
+    // sem surface + unsafe-undefined facts
+    /// AST node index (handle target, docs/adr/0002).
+    node: usize = 0,
+    in_test: bool = false,
+    /// A `SAFETY:` comment sits on the line above (zlint unsafe-undefined
+    /// exemption).
+    has_safety_comment: bool = false,
+    /// Name of the enclosing function for body-local declarations.
+    enclosing_fn_name: []const u8 = "",
 };
 
 const CallFact = struct {
@@ -111,6 +127,8 @@ const CallFact = struct {
     is_top_level_init: bool,
     line: u32,
     column: u32,
+    /// AST node index (handle target, docs/adr/0002).
+    node: usize = 0,
 };
 
 const ExprFact = struct {
@@ -121,6 +139,10 @@ const ExprFact = struct {
     has_payload: bool = false,
     body_kind: []const u8 = "",
     in_defer: bool = false,
+    /// Member name of the caught expression's callee when it is a
+    /// `x.method(..)` call (writer-error suppression, zlint
+    /// suppressed-errors).
+    caught_call_member: []const u8 = "",
     // try
     in_error_fn: bool = false,
     // as_cast
@@ -138,6 +160,24 @@ const ExprFact = struct {
     member_is_decl: bool = false,
     // switch
     duplicate_case_items: []const []const u8 = &.{},
+    // return (must-return-ref / returned-stack-reference)
+    /// AST node index (handle target, docs/adr/0002).
+    node: usize = 0,
+    in_test: bool = false,
+    /// For `return a.b.c`: the rightmost identifier of the object
+    /// expression ("b" for a.b.c). Empty when the returned expression is
+    /// not a member access.
+    member_object: []const u8 = "",
+    /// `return &x` where x is declared in the enclosing function body.
+    address_of_local: bool = false,
+    /// `return x[..]` where x is declared in the enclosing function body.
+    slice_of_local: bool = false,
+    /// The enclosing function's return type is pointer-like (ptr, slice,
+    /// optional/error-union wrapped, or a user type name).
+    fn_returns_pointer: bool = false,
+    /// The enclosing function's return type names a type that records its
+    /// allocation size (zlint must-return-ref types_to_check).
+    fn_returns_capacity_type: bool = false,
 };
 
 const LineFact = struct {
@@ -155,9 +195,17 @@ const FnBodyState = struct {
     has_catch: bool = false,
     has_error_literal: bool = false,
     has_return_call: bool = false,
+    fn_name: []const u8 = "",
+    fn_return_type: []const u8 = "",
+    returns_pointer: bool = false,
+    returns_capacity_type: bool = false,
+    /// Names declared as locals inside the function body (params and
+    /// container-level decls excluded) — used by
+    /// returned-stack-reference.
+    locals: std.ArrayList([]const u8) = .empty,
 };
 
-const DeclInfo = struct {
+pub const DeclInfo = struct {
     name: []const u8,
     kind: []const u8,
     is_pub: bool,
@@ -237,6 +285,7 @@ pub fn analyze(
 
     // Build targets.
     var targets = std.ArrayList(Target).empty;
+    var sem_nodes = std.ArrayList(usize).empty;
     const document = try w.buildDocument(display_path);
     try targets.append(alloc, .{
         .kind = .file,
@@ -245,25 +294,31 @@ pub fn analyze(
         .column = 1,
     });
     for (w.decl_facts.items) |fact| {
+        const handle: i64 = @intCast(sem_nodes.items.len);
+        try sem_nodes.append(alloc, fact.node);
         try targets.append(alloc, .{
             .kind = .decl,
-            .node = try declFactToCel(alloc, fact),
+            .node = try declFactToCel(alloc, fact, handle),
             .line = fact.line,
             .column = fact.column,
         });
     }
     for (w.call_facts.items) |fact| {
+        const handle: i64 = @intCast(sem_nodes.items.len);
+        try sem_nodes.append(alloc, fact.node);
         try targets.append(alloc, .{
             .kind = .call,
-            .node = try callFactToCel(alloc, fact),
+            .node = try callFactToCel(alloc, fact, handle),
             .line = fact.line,
             .column = fact.column,
         });
     }
     for (w.expr_facts.items) |fact| {
+        const handle: i64 = @intCast(sem_nodes.items.len);
+        try sem_nodes.append(alloc, fact.node);
         try targets.append(alloc, .{
             .kind = .expr,
-            .node = try exprFactToCel(alloc, fact),
+            .node = try exprFactToCel(alloc, fact, handle),
             .line = fact.line,
             .column = fact.column,
         });
@@ -294,11 +349,58 @@ pub fn analyze(
         .targets = try targets.toOwnedSlice(alloc),
         .document = document,
         .has_parse_errors = ast.errors.len > 0,
+        .sem_nodes = try sem_nodes.toOwnedSlice(alloc),
+        .decl_index = w.file_decls,
     };
 }
 
 // ---------------------------------------------------------------------------
 // Case classification
+
+/// Types that record their allocation size; returning a copy of a member
+/// of one of these types can leak (zlint must-return-ref).
+const capacity_types = [_][]const u8{
+    "ArenaAllocator",
+    "ArrayList",
+    "ArrayListUnmanaged",
+    "Managed",
+    "AlignedManaged",
+    "Aligned",
+    "ArrayListAligned",
+    "ArrayListAlignedUnmanaged",
+    "AutoArrayHashMap",
+    "AutoArrayHashMapUnmanaged",
+    "MultiArrayList",
+    "MultiArrayListUnmanaged",
+    "AutoHashMap",
+    "AutoHashMapUnmanaged",
+    "HashMap",
+    "HashMapUnmanaged",
+    "StringHashMap",
+    "StringHashMapUnmanaged",
+};
+
+fn isCapacityType(name: []const u8) bool {
+    for (capacity_types) |t| {
+        if (std.mem.eql(u8, t, name)) return true;
+    }
+    return false;
+}
+
+/// Whether a return-type text is pointer-like enough to care about
+/// returning stack references (zlint returned-stack-reference): pointers,
+/// slices, optional/error-union wrapped pointers, or a user type name
+/// (which may contain pointer fields).
+fn returnsPointerLike(return_type: []const u8) bool {
+    var t = std.mem.trim(u8, return_type, " \t");
+    if (std.mem.lastIndexOfScalar(u8, t, '!')) |i| t = std.mem.trim(u8, t[i + 1 ..], " \t");
+    while (t.len > 0 and t[0] == '?') t = std.mem.trim(u8, t[1..], " \t");
+    if (t.len == 0) return false;
+    if (t[0] == '*') return true;
+    if (t[0] == '[') return true;
+    if (std.ascii.isUpper(t[0])) return true;
+    return false;
+}
 
 pub fn classifyCase(name: []const u8) []const u8 {
     if (name.len == 0) return "empty";
@@ -873,6 +975,7 @@ const Walker = struct {
         }
 
         var fact = self.blankDeclFact("fn");
+        fact.node = @backingInt(node);
         fact.name = name;
         fact.name_case = classifyCase(name);
         fact.is_pub = proto.visib_token != null;
@@ -918,9 +1021,15 @@ const Walker = struct {
         const saved_ctx = self.ctx;
         self.ctx.fn_return_type = return_type_text;
         self.ctx.fn_has_error_union = fact.has_error_union_return;
+        // Statements inside a function body are not container-level.
+        self.ctx.is_container_level = false;
         try self.fn_stack.append(self.alloc, .{
             .assignments = .empty,
             .calls = .empty,
+            .fn_name = name,
+            .fn_return_type = return_type_text,
+            .returns_pointer = returnsPointerLike(return_type_text),
+            .returns_capacity_type = if (return_type_node) |rt| isCapacityType(self.rightmostIdentifier(rt)) else false,
         });
         if (ast.nodeTag(node) == .fn_decl) {
             const proto_and_body = ast.nodeData(node).node_and_node;
@@ -986,6 +1095,7 @@ const Walker = struct {
         const doc = self.docComment(ast.firstToken(node));
 
         var fact = self.blankDeclFact(if (ast.tokenTag(vd.ast.mut_token) == .keyword_var) "var" else "const");
+        fact.node = @backingInt(node);
         fact.name = name;
         fact.name_case = classifyCase(name);
         fact.is_pub = vd.visib_token != null;
@@ -1007,6 +1117,14 @@ const Walker = struct {
         const lc = self.lineCol(name_tok);
         fact.line = lc.line;
         fact.column = lc.column;
+        fact.in_test = self.ctx.in_test;
+        fact.has_safety_comment = self.hasSafetyCommentAbove(lc.line);
+        if (self.fn_stack.items.len > 0 and !fact.is_container_level) {
+            fact.enclosing_fn_name = self.fn_stack.items[self.fn_stack.items.len - 1].fn_name;
+            if (name.len > 0) {
+                try self.fn_stack.items[self.fn_stack.items.len - 1].locals.append(self.alloc, name);
+            }
+        }
         if (type_node) |tn| {
             fact.has_type_annotation = true;
             fact.type_annotation = self.nodeText(tn);
@@ -1073,6 +1191,7 @@ const Walker = struct {
         const field = self.containerFieldOf(node);
         const name = self.tokenText(field.ast.main_token);
         var fact = self.blankDeclFact("field");
+        fact.node = @backingInt(node);
         fact.name = name;
         fact.name_case = classifyCase(name);
         fact.is_container_level = false;
@@ -1084,9 +1203,14 @@ const Walker = struct {
             fact.has_type_annotation = true;
             fact.type_annotation = self.nodeText(tn);
         }
+        if (field.ast.value_expr.unwrap()) |ve| {
+            const classification = self.classifyInit(ve);
+            fact.init_kind = classification.kind;
+        }
         const lc = self.lineCol(field.ast.main_token);
         fact.line = lc.line;
         fact.column = lc.column;
+        fact.in_test = self.ctx.in_test;
         try self.decl_facts.append(self.alloc, fact);
         if (field.ast.type_expr.unwrap()) |tn| {
             const saved = self.stmt_ctx;
@@ -1154,6 +1278,7 @@ const Walker = struct {
             .is_top_level_init = false,
             .line = 0,
             .column = 0,
+            .node = @backingInt(node),
         };
         const lc = self.lineCol(ast.firstToken(node));
         fact.line = lc.line;
@@ -1265,6 +1390,7 @@ const Walker = struct {
             .is_top_level_init = self.top_level_import_nodes.contains(node),
             .line = 0,
             .column = 0,
+            .node = @backingInt(node),
         };
         const lc = self.lineCol(ast.firstToken(node));
         fact.line = lc.line;
@@ -1298,7 +1424,11 @@ const Walker = struct {
         fact.column = lc.column;
         fact.has_payload = has_payload;
         fact.in_defer = self.ctx.in_defer;
+        fact.in_test = self.ctx.in_test;
         fact.body_kind = self.classifyCatchBody(rhs, payload_name);
+        // Writer-error suppression (zlint suppressed-errors): the caught
+        // expression is a `x.print(..)` / `x.writeAll(..)` style call.
+        fact.caught_call_member = self.caughtCallMember(lhs);
         try self.expr_facts.append(self.alloc, fact);
 
         try self.walkNode(lhs);
@@ -1331,11 +1461,102 @@ const Walker = struct {
                 fact.column = lc.column;
                 try self.expr_facts.append(self.alloc, fact);
             }
+
+            // Facts for must-return-ref and returned-stack-reference
+            // (zlint ports).
+            {
+                var rfact = ExprFact{ .kind = "return", .line = 0, .column = 0 };
+                const lc = self.lineCol(ast.firstToken(node));
+                rfact.line = lc.line;
+                rfact.column = lc.column;
+                rfact.node = @backingInt(node);
+                rfact.in_test = self.ctx.in_test;
+                if (self.fn_stack.items.len > 0) {
+                    const st = &self.fn_stack.items[self.fn_stack.items.len - 1];
+                    rfact.fn_returns_pointer = st.returns_pointer;
+                    rfact.fn_returns_capacity_type = st.returns_capacity_type;
+                }
+                switch (ast.nodeTag(unwrapped)) {
+                    .field_access => {
+                        // `return obj.member`: record the object's rightmost
+                        // identifier; a leading uppercase means the object
+                        // resolves to a type (fresh value, not a copy).
+                        const object = ast.nodeData(unwrapped).node_and_token[0];
+                        rfact.member_object = self.rightmostIdentifier(object);
+                    },
+                    .address_of => {
+                        const target = self.unwrapGrouped(ast.nodeData(unwrapped).node);
+                        if (ast.nodeTag(target) == .identifier) {
+                            const nm = self.tokenText(ast.nodeMainToken(target));
+                            rfact.address_of_local = self.isLocalInCurrentFn(nm);
+                        }
+                    },
+                    .slice, .slice_open, .slice_sentinel => {
+                        const sliced = self.unwrapGrouped(ast.nodeData(unwrapped).node_and_node[0]);
+                        if (ast.nodeTag(sliced) == .identifier) {
+                            const nm = self.tokenText(ast.nodeMainToken(sliced));
+                            rfact.slice_of_local = self.isLocalInCurrentFn(nm);
+                        }
+                    },
+                    else => {},
+                }
+                try self.expr_facts.append(self.alloc, rfact);
+            }
+
             const saved = self.stmt_ctx;
             self.stmt_ctx = .{ .kind = .return_stmt, .context_type = self.ctx.fn_return_type };
             try self.walkNode(op);
             self.stmt_ctx = saved;
         }
+    }
+
+    /// The rightmost identifier of a (possibly qualified / called)
+    /// expression: `a.b.c` -> "c", `std.ArrayList(u32)` -> "ArrayList".
+    /// Mirrors zlint's getRightmostIdentifier approximation.
+    fn rightmostIdentifier(self: *Walker, node_in: Node.Index) []const u8 {
+        const ast = self.ast;
+        var node = self.unwrapGrouped(node_in);
+        var depth: usize = 0;
+        while (depth < 32) : (depth += 1) {
+            switch (ast.nodeTag(node)) {
+                .identifier => return self.tokenText(ast.nodeMainToken(node)),
+                .field_access => return self.tokenText(ast.nodeData(node).node_and_token[1]),
+                .call, .call_comma, .call_one, .call_one_comma => {
+                    const call = self.callOf(node);
+                    node = self.unwrapGrouped(call.ast.fn_expr);
+                },
+                .error_union => {
+                    node = self.unwrapGrouped(ast.nodeData(node).node_and_node[1]);
+                },
+                else => return "",
+            }
+        }
+        return "";
+    }
+
+    fn isLocalInCurrentFn(self: *Walker, name: []const u8) bool {
+        if (self.fn_stack.items.len == 0) return false;
+        for (self.fn_stack.items[self.fn_stack.items.len - 1].locals.items) |l| {
+            if (std.mem.eql(u8, l, name)) return true;
+        }
+        return false;
+    }
+
+    /// Whether the line above the given (1-based) line is a `// SAFETY:`
+    /// comment (zlint unsafe-undefined exemption).
+    fn hasSafetyCommentAbove(self: *Walker, line: u32) bool {
+        if (line <= 1) return false;
+        var current_line: u32 = 1;
+        var idx: usize = 0;
+        while (current_line < line - 1 and idx < self.source.len) : (idx += 1) {
+            if (self.source[idx] == '\n') current_line += 1;
+        }
+        const line_start = idx;
+        const line_end = std.mem.indexOfScalarPos(u8, self.source, line_start, '\n') orelse self.source.len;
+        const prev = std.mem.trim(u8, self.source[line_start..line_end], " \t\r");
+        if (!std.mem.startsWith(u8, prev, "//")) return false;
+        const body = std.mem.trim(u8, prev[2..], " \t");
+        return std.mem.startsWith(u8, body, "SAFETY:");
     }
 
     fn walkTry(self: *Walker, node: Node.Index) !void {
@@ -1639,6 +1860,21 @@ const Walker = struct {
             else => {},
         }
         return fact;
+    }
+
+    /// The member name of the caught expression's callee when it is a
+    /// one-level method call (`x.print(..)`), else "".
+    fn caughtCallMember(self: *Walker, caught: Node.Index) []const u8 {
+        const ast = self.ast;
+        const unwrapped = self.unwrapGrouped(caught);
+        switch (ast.nodeTag(unwrapped)) {
+            .call, .call_comma, .call_one, .call_one_comma => {},
+            else => return "",
+        }
+        const call = self.callOf(unwrapped);
+        const fn_expr = self.unwrapGrouped(call.ast.fn_expr);
+        if (ast.nodeTag(fn_expr) != .field_access) return "";
+        return self.tokenText(ast.nodeData(fn_expr).node_and_token[1]);
     }
 
     fn classifyCatchBody(self: *Walker, body: Node.Index, payload_name: []const u8) []const u8 {
@@ -2356,7 +2592,7 @@ fn exprKindOf(ast: *const Ast, node: Node.Index) []const u8 {
 // ---------------------------------------------------------------------------
 // CEL conversion
 
-fn declFactToCel(a: std.mem.Allocator, f: DeclFact) !Value {
+fn declFactToCel(a: std.mem.Allocator, f: DeclFact, handle: i64) !Value {
     var b = MapBuilder.init();
     try b.putString(a, "kind", f.kind);
     try b.putString(a, "name", f.name);
@@ -2403,10 +2639,14 @@ fn declFactToCel(a: std.mem.Allocator, f: DeclFact) !Value {
     try b.putString(a, "import_prev_path", f.import_prev_path);
     try b.putInt(a, "import_section", f.import_section);
     try b.putInt(a, "import_prev_section", f.import_prev_section);
+    try b.putInt(a, "handle", handle);
+    try b.putBool(a, "in_test", f.in_test);
+    try b.putBool(a, "has_safety_comment", f.has_safety_comment);
+    try b.putString(a, "enclosing_fn_name", f.enclosing_fn_name);
     return b.finish(a);
 }
 
-fn callFactToCel(a: std.mem.Allocator, f: CallFact) !Value {
+fn callFactToCel(a: std.mem.Allocator, f: CallFact, handle: i64) !Value {
     var b = MapBuilder.init();
     try b.putString(a, "callee", f.callee);
     try b.putString(a, "callee_raw", f.callee_raw);
@@ -2430,15 +2670,17 @@ fn callFactToCel(a: std.mem.Allocator, f: CallFact) !Value {
     try b.putString(a, "alias", f.alias);
     try b.putBool(a, "callee_doc_deprecated", f.callee_doc_deprecated);
     try b.putBool(a, "is_top_level_init", f.is_top_level_init);
+    try b.putInt(a, "handle", handle);
     return b.finish(a);
 }
 
-fn exprFactToCel(a: std.mem.Allocator, f: ExprFact) !Value {
+fn exprFactToCel(a: std.mem.Allocator, f: ExprFact, handle: i64) !Value {
     var b = MapBuilder.init();
     try b.putString(a, "kind", f.kind);
     try b.putBool(a, "has_payload", f.has_payload);
     try b.putString(a, "body_kind", f.body_kind);
     try b.putBool(a, "in_defer", f.in_defer);
+    try b.putString(a, "caught_call_member", f.caught_call_member);
     try b.putBool(a, "in_error_fn", f.in_error_fn);
     try b.putString(a, "type_name", f.type_name);
     try b.putString(a, "operand_kind", f.operand_kind);
@@ -2451,6 +2693,13 @@ fn exprFactToCel(a: std.mem.Allocator, f: ExprFact) !Value {
     try b.putString(a, "receiver_type", f.receiver_type);
     try b.putBool(a, "member_is_decl", f.member_is_decl);
     try b.putStringList(a, "duplicate_case_items", f.duplicate_case_items);
+    try b.putInt(a, "handle", handle);
+    try b.putBool(a, "in_test", f.in_test);
+    try b.putString(a, "member_object", f.member_object);
+    try b.putBool(a, "address_of_local", f.address_of_local);
+    try b.putBool(a, "slice_of_local", f.slice_of_local);
+    try b.putBool(a, "fn_returns_pointer", f.fn_returns_pointer);
+    try b.putBool(a, "fn_returns_capacity_type", f.fn_returns_capacity_type);
     return b.finish(a);
 }
 

@@ -1,0 +1,13 @@
+test/fixtures/sem/main.zig:2:17: error: no-unresolved: unresolved import to 'missing.zig'
+test/fixtures/sem/main.zig:3:7: info: sorted-imports: imports are not sorted: 'std' should come before 'missing.zig'
+test/fixtures/sem/main.zig:8:5: warning: must-return-ref: this returns a copy of a member of a type that records its allocation size; pass it by reference instead
+test/fixtures/sem/main.zig:17:5: error: returned-stack-reference: returning a reference to stack-allocated memory is undefined behavior
+test/fixtures/sem/main.zig:22:5: error: returned-stack-reference: returning a reference to stack-allocated memory is undefined behavior
+test/fixtures/sem/main.zig:25:5: info: global-var-decl: global var declaration: mutable container-level state; prefer const
+test/fixtures/sem/main.zig:25:5: warning: unsafe-undefined: 'uninit' is initialized to undefined; reading uninitialized memory is undefined behavior in release builds
+test/fixtures/sem/main.zig:28:5: info: global-var-decl: global var declaration: mutable container-level state; prefer const
+test/fixtures/sem/main.zig:30:5: info: global-var-decl: global var declaration: mutable container-level state; prefer const
+test/fixtures/sem/main.zig:34:5: warning: unsafe-undefined-field: field 'bad_field' defaults to undefined; force consumers to initialize it
+test/fixtures/sem/main.zig:44:9: info: global-var-decl: global var declaration: mutable container-level state; prefer const
+test/fixtures/sem/main.zig:49:5: warning: deprecated-call: call to deprecated 'lib.oldThing': see its doc comment in lib.zig
+12 problems found

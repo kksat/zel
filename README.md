@@ -275,22 +275,26 @@ comment on their reported line.
 
 ## Limitations
 
-zel's rules run on a per-file syntax-tree projection (the same facts the
-standalone linter computed); the analyzer knowledge ZLS holds is not yet
-exposed to rules. Consequences:
+zel's rules run on a per-file syntax-tree projection enriched by the
+`sem` surface (docs/adr/0002): `sem.decl_of` resolves `ns.member` calls
+through file imports (DocumentStore in the server, filesystem in the
+CLI), and `sem.import_resolved` checks file imports. Remaining gaps:
 
 - reference counting (`unused-decl`, `unused-import`) counts identifier
   occurrences in the same file; a declaration used only through recursion
   or only from other files (and not `pub`) may be misreported;
-- callee resolution expands file-scope aliases, but not local ones;
-- rules that upstream linters implement with type information
-  (`no-unresolved`, `must-return-ref`, `returned-stack-reference`,
-  `unsafe-undefined` from zlint; cross-file deprecation detection from
-  ziglint Z011) are not ported yet — they are the target of the `sem.*`
-  surface (see [docs/adr/0002](docs/adr/0002-sem-surface.md));
+- `sem.decl_of` follows one import hop: re-export chains
+  (`pub const X = other.X;`) and deep std aliases are not resolved;
+  `no-unresolved` does not check build.zig module imports (matching
+  zlint);
+- `must-return-ref` and `returned-stack-reference` use zlint's own
+  syntactic approximations (name-based capacity types; direct
+  `return &local` only);
+- `unsafe-undefined` does not port type whitelists or `x.* = undefined`
+  invalidation checks;
 - ZLS's auto-discard diagnostics remain hardcoded: they are coupled to
-  code actions and need local-scope analysis the target model does not
-  expose yet.
+  code actions and the compiler (`ast-check`) already reports unused
+  locals — per the boundary rule (ADR-0001) that is compiler territory.
 
 ## Development
 

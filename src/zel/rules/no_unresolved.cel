@@ -1,0 +1,9 @@
+zel.Rule{
+  id: "no-unresolved",
+  target: "call",
+  severity: "error",
+  condition: node.callee == "@import" && node.arg_count == 1 && node.args[0].kind == "string" &&
+    (node.args[0].text.endsWith(".zig") || node.args[0].text.startsWith("./")) &&
+    sem.import_resolved(node.handle) != null && !sem.import_resolved(node.handle),
+  message: "unresolved import to '" + node.args[0].text + "'"
+}

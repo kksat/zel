@@ -12,6 +12,7 @@ const suppress = @import("suppress.zig");
 const glob = @import("glob.zig");
 const builtins = @import("builtins.zig");
 const fsio = @import("fsio.zig");
+const sem = @import("sem.zig");
 
 pub const Diagnostic = struct {
     path: []const u8,
@@ -342,6 +343,7 @@ pub fn lintTree(
     source: [:0]const u8,
     abs_path: []const u8,
     display_path: []const u8,
+    sem_host: ?sem.SemHost,
 ) ![]Diagnostic {
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
@@ -349,6 +351,13 @@ pub fn lintTree(
 
     const rules = try ruleset.rulesForFile(alloc, abs_path);
     const result = try analysis.analyze(alloc, ast, source, display_path);
+
+    // sem surface: evaluation-scoped (docs/adr/0002). Evaluation is
+    // serialized: the server glue holds a mutex across this call, the
+    // CLI is single-threaded.
+    var sem_cur: sem.Current = undefined;
+    if (sem_host) |h| sem.begin(h, result.sem_nodes, &sem_cur);
+    defer if (sem_host != null) sem.end();
 
     var diagnostics = std.ArrayList(Diagnostic).empty;
 
@@ -433,7 +442,12 @@ pub fn lintFile(
     var ast = try std.zig.Ast.parse(gpa, source_z, .{});
     defer ast.deinit(gpa);
 
-    return lintTree(gpa, out_alloc, ruleset, &ast, source_z, abs_path, display_path);
+    // Filesystem-backed sem host (import resolution, cross-file
+    // deprecation) for the headless path.
+    var fs_sem = @import("sem_fs.zig").FsSem.init(gpa, &ast, std.fs.path.dirname(abs_path) orelse ".");
+    defer fs_sem.deinit();
+
+    return lintTree(gpa, out_alloc, ruleset, &ast, source_z, abs_path, display_path, fs_sem.host());
 }
 
 fn diagnosticLessThan(_: void, a: Diagnostic, b: Diagnostic) bool {

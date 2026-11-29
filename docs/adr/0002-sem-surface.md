@@ -16,3 +16,14 @@ Unknown ≠ false: `sem.*` returns `null` when resolution fails, and rules
 must test for it. A semantic rule degrades to silence, never to noise.
 Sem calls are budget-capped per evaluation like the existing run-step
 limit.
+
+**Amendment (m3):** the first two sem functions are `sem.decl_of`
+(one-hop import-namespace resolution) and `sem.import_resolved` (file
+import existence). They are implemented against the ZLS DocumentStore
+in the server and the filesystem in the CLI — not against the ZLS
+Analyser — because the rules ported in m3 (cross-file deprecation,
+no-unresolved) need import-graph resolution, not type resolution. The
+Analyser remains the intended backend for future type queries
+(`sem.type_of`). zig-cel's host functions carry no user context, so the
+evaluation-scoped state is a global set/cleared around each lintTree
+run (evaluation is serialized: server glue mutex, single-threaded CLI).

@@ -28,6 +28,7 @@
 const std = @import("std");
 const cel = @import("cel");
 const schema = @import("cel_schema.zig");
+const sem = @import("sem.zig");
 
 pub const TargetKind = schema.TargetKind;
 pub const TargetMask = schema.TargetMask;
@@ -449,11 +450,11 @@ pub fn load(
         .root = msg_idx,
     };
 
-    const cond_prog = cel.vm.Compiler.compile(a, cond_tree, .{}) catch |err| switch (err) {
+    const cond_prog = cel.vm.Compiler.compile(a, cond_tree, .{ .host = &sem.host_fns }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Compile => return failLoad(backing, arena, owned_source, .compile_error, tree.node(cond_idx).start, tree.node(cond_idx).end, "failed to compile condition expression", .{}),
     };
-    const msg_prog = cel.vm.Compiler.compile(a, msg_tree, .{}) catch |err| switch (err) {
+    const msg_prog = cel.vm.Compiler.compile(a, msg_tree, .{ .host = &sem.host_fns }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Compile => return failLoad(backing, arena, owned_source, .compile_error, tree.node(msg_idx).start, tree.node(msg_idx).end, "failed to compile message expression", .{}),
     };
@@ -681,7 +682,7 @@ const AstLinter = struct {
             .call => {
                 const fn_name = n.payload.str;
                 const fn_id = cel.stdlib.fnIdFromName(fn_name);
-                if (fn_id == .unknown) {
+                if (fn_id == .unknown and !sem.isSemFunction(fn_name)) {
                     const msg = try std.fmt.allocPrint(self.alloc, "unknown function '{s}'", .{fn_name});
                     return .{
                         .kind = .unknown_function,

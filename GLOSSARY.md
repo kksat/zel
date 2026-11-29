@@ -48,6 +48,17 @@ A rule that calls `sem.*` functions and requires the analyzer — runs
 debounced on idle and on save.
 _Avoid_: slow rule, type rule
 
+**Semantic rule**:
+A rule that calls `sem.*` functions and requires the analyzer — runs
+debounced on idle and on save.
+_Avoid_: slow rule, type rule
+
+**Sem host**:
+The embedder-side implementation of the `sem.*` functions: the ZLS
+DocumentStore in the server, the filesystem in the CLI. One interface,
+two backends.
+_Avoid_: analyzer backend, resolver
+
 **Workspace folder**:
 A root URI the editor gives the server (LSP `initialize`). Rule discovery
 walks ancestors of each open file, so a workspace folder usually — but not

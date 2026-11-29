@@ -9,6 +9,14 @@
   },
   {
     "path": "test/fixtures/basic/naming.zig",
+    "line": 2,
+    "column": 15,
+    "severity": "error",
+    "rule_id": "no-unresolved",
+    "message": "unresolved import to 'other.zig'"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
     "line": 3,
     "column": 7,
     "severity": "info",
@@ -86,6 +94,14 @@
     "severity": "warning",
     "rule_id": "unused-import",
     "message": "import 'unused_import' is never used in this file"
+  },
+  {
+    "path": "test/fixtures/basic/naming.zig",
+    "line": 14,
+    "column": 23,
+    "severity": "error",
+    "rule_id": "no-unresolved",
+    "message": "unresolved import to 'missing.zig'"
   },
   {
     "path": "test/fixtures/basic/naming.zig",

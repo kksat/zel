@@ -10,6 +10,7 @@ test/fixtures/basic/functions.zig:19:4: warning: unused-decl: declaration 'redAs
 test/fixtures/basic/functions.zig:20:20: warning: redundant-as: redundant @as cast to 'u32'; the type is already known from context
 test/fixtures/basic/functions.zig:24:4: warning: useless-error-return: function 'getU32' returns an error union but can never return an error
 test/fixtures/basic/naming.zig:1:1: warning: duplicate-import: the same module is imported more than once in this file
+test/fixtures/basic/naming.zig:2:15: error: no-unresolved: unresolved import to 'other.zig'
 test/fixtures/basic/naming.zig:3:7: info: sorted-imports: imports are not sorted: 'std' should come before 'other.zig'
 test/fixtures/basic/naming.zig:6:4: warning: fn-camel-case: function 'BadFunctionName' should be camelCase
 test/fixtures/basic/naming.zig:6:4: warning: unused-decl: declaration 'BadFunctionName' is never used
@@ -20,6 +21,7 @@ test/fixtures/basic/naming.zig:11:7: warning: named-discard: '_result' looks lik
 test/fixtures/basic/naming.zig:12:7: warning: acronym-casing: 'XMLParser': acronyms follow normal casing rules (Xml, not XML)
 test/fixtures/basic/naming.zig:13:7: info: type-name-redundant-words: type name 'UserData' contains a redundant word that adds no information
 test/fixtures/basic/naming.zig:14:7: warning: unused-import: import 'unused_import' is never used in this file
+test/fixtures/basic/naming.zig:14:23: error: no-unresolved: unresolved import to 'missing.zig'
 test/fixtures/basic/naming.zig:15:7: warning: prefer-annotated-init: prefer 'annotated: point = .{ ... }' over 'annotated = point{ ... }'
 test/fixtures/basic/naming.zig:22:5: warning: no-debug-print: std.debug.print should not be committed; use std.log or remove it
 test/fixtures/basic/naming.zig:23:5: warning: no-debug-print: std.debug.print should not be committed; use std.log or remove it
@@ -36,5 +38,5 @@ test/fixtures/basic/structs.zig:17:15: warning: static-via-instance: access 'PI'
 test/fixtures/basic/structs.zig:22:12: warning: duplicate-switch-case: duplicate switch case '1'; merge the branches
 test/fixtures/basic/structs.zig:30:5: warning: split-compound-assert: split the compound assert into separate asserts for better failure diagnostics
 test/fixtures/basic/structs.zig:31:5: warning: testing-specific-assert: use the specific std.testing assertion instead of expect(std.mem.eql, ...)
-test/fixtures/basic/structs.zig:40:5: warning: deprecated-call: call to deprecated 'oldThing'
-39 problems found
+test/fixtures/basic/structs.zig:40:5: warning: deprecated-call: call to deprecated 'oldThing': see its doc comment
+41 problems found

@@ -2,6 +2,10 @@ zel.Rule{
   id: "deprecated-call",
   target: "call",
   severity: "warning",
-  condition: node.callee_doc_deprecated,
-  message: "call to deprecated '" + node.callee + "'"
+  condition: node.callee_doc_deprecated ||
+    (sem.decl_of(node.handle) != null && sem.decl_of(node.handle).doc_deprecated),
+  message: "call to deprecated '" + node.callee_raw + "': " +
+    (sem.decl_of(node.handle) != null && sem.decl_of(node.handle).doc_deprecated
+      ? "see its doc comment in " + sem.decl_of(node.handle).file
+      : "see its doc comment")
 }

@@ -108,3 +108,64 @@ test "well-formed file produces no casing diagnostics" {
         \\fn goodName() void {}
     , &.{}, &.{ "fn-camel-case", "type-fn-pascal-case" });
 }
+
+test "must-return-ref (zlint port)" {
+    try testZelDiagnostics(
+        \\const std = @import("std");
+        \\const Foo = struct { list: std.ArrayListUnmanaged(u32) };
+        \\fn getList(self: *Foo) std.ArrayListUnmanaged(u32) {
+        \\    return self.list;
+        \\}
+    , &.{
+        .{ .code = "must-return-ref", .line = 3, .severity = .Warning },
+    }, &.{});
+}
+
+test "returned-stack-reference (zlint port)" {
+    try testZelDiagnostics(
+        \\fn dangling() *u32 {
+        \\    var x: u32 = 1;
+        \\    return &x;
+        \\}
+    , &.{
+        .{ .code = "returned-stack-reference", .line = 2, .severity = .Error },
+    }, &.{});
+}
+
+test "unsafe-undefined (zlint port) with exemptions" {
+    // flagged: plain undefined init
+    try testZelDiagnostics(
+        \\var uninit: u32 = undefined;
+    , &.{
+        .{ .code = "unsafe-undefined", .line = 0, .severity = .Warning },
+    }, &.{});
+    // exempt: array-typed
+    try testZelDiagnostics(
+        \\var arr: [4]u8 = undefined;
+    , &.{}, &.{"unsafe-undefined"});
+    // exempt: SAFETY comment above
+    try testZelDiagnostics(
+        \\// SAFETY: written before read.
+        \\var excused: u32 = undefined;
+    , &.{}, &.{"unsafe-undefined"});
+    // exempt: inside a test block
+    try testZelDiagnostics(
+        \\test "t" {
+        \\    var t: u32 = undefined;
+        \\    _ = t;
+        \\}
+    , &.{}, &.{"unsafe-undefined"});
+    // exempt: inside deinit
+    try testZelDiagnostics(
+        \\fn deinit() void {
+        \\    var scratch: u32 = undefined;
+        \\    _ = scratch;
+        \\}
+    , &.{}, &.{"unsafe-undefined"});
+    // container field defaults are always flagged (arrays included)
+    try testZelDiagnostics(
+        \\const Conf = struct { bad: u32 = undefined };
+    , &.{
+        .{ .code = "unsafe-undefined-field", .line = 0, .severity = .Warning },
+    }, &.{});
+}

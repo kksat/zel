@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "returned-stack-reference",
+  target: "expr",
+  severity: "error",
+  condition: node.kind == "return" && node.fn_returns_pointer &&
+    (node.address_of_local || node.slice_of_local),
+  message: "returning a reference to stack-allocated memory is undefined behavior"
+}

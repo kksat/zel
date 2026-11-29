@@ -521,11 +521,13 @@ const result = try doWork();
 
 ### empty-catch — warning, `expr` (ziglint Z026, zlint suppressed-errors)
 
-Empty `catch {}` silently discards errors.
+Empty `catch {}` silently discards errors; `catch unreachable`
+mishandles them.
 
 ```zig
 // bad
 const result = riskyOperation() catch {};
+const result = riskyOperation() catch unreachable;
 
 // good: handle it
 const result = riskyOperation() catch |err| {
@@ -536,8 +538,9 @@ const result = riskyOperation() catch |err| {
 ```
 
 **Rationale:** silent suppression is a classic source of hard-to-find
-bugs. Empty catches in `defer` (best-effort cleanup) are allowed, as are
-`catch unreachable` / `catch @panic(...)`.
+bugs. Exemptions (matching zlint `suppressed-errors`): `defer` blocks,
+`catch @panic(...)`, writer calls (`x.print(..)` / `x.writeAll(..)` —
+writer errors may be safely ignored), and `test` blocks.
 
 ### deinit-invalidates-self — warning, `decl` (ziglint Z030)
 
@@ -640,8 +643,9 @@ body.
 
 ### deprecated-call — warning, `call` (ziglint Z011)
 
-Calling a same-file function whose doc comment starts with `Deprecated:`
-(also `;` `,` or `in favor of`).
+Calling a function whose doc comment starts with `Deprecated:` (also
+`;` `,` or `in favor of`) — in the same file **or through a file
+import**.
 
 ```zig
 /// Deprecated: use newThing instead
@@ -650,11 +654,20 @@ fn oldThing() void {}
 fn f() void {
     oldThing(); // flagged
 }
+
+// lib.zig:
+// /// Deprecated: use newThing instead
+// pub fn oldThing() void {}
+fn g() void {
+    lib.oldThing(); // flagged (cross-file, via sem.decl_of)
+}
 ```
 
-**Rationale:** deprecation markers should be honored. zel resolves
-`Container.method` paths within the file; cross-module deprecation needs
-semantic analysis and is not attempted.
+**Rationale:** deprecation markers should be honored. Same-file calls
+resolve through file-scope aliases; `ns.member(...)` calls where `ns`
+is a file import resolve through the sem surface
+(`sem.decl_of`, docs/adr/0002). Re-export chains and std aliases
+(`std.X.Y.Z`) beyond one level are not followed.
 
 ### homeless-try — error, `expr` (zlint homeless-try)
 
@@ -676,6 +689,107 @@ fn alsoBad() void {
 clearer position. (Derived from the written return type.)
 
 ## Calls
+
+### no-unresolved — error, `call` (zlint no-unresolved, via `sem.import_resolved`)
+
+`@import` of a file that does not exist (or is a directory).
+
+```zig
+// bad
+const x = @import("missing.zig");
+const y = @import("not_a_file.zig"); // a directory
+
+// good
+const x = @import("foo.zig");
+```
+
+**Rationale:** broken imports are compile errors waiting to happen. Only
+file-based imports are checked (paths ending `.zig` or starting `./`),
+matching zlint; build.zig modules are not. Resolution goes through the
+sem surface: the server resolves via the ZLS DocumentStore, the CLI via
+the filesystem. Unknown (e.g. module imports) never fires.
+
+### must-return-ref — warning, `expr` (zlint must-return-ref)
+
+Returning a **copy** of a member of a type that records its allocation
+size (ArrayList, HashMap, ArenaAllocator, ...).
+
+```zig
+// bad: copies self.list, leaking the buffer
+fn getList(self: *Foo) std.ArrayListUnmanaged(u32) {
+    return self.list;
+}
+
+// good: pass by reference
+fn getList(self: *Foo) *std.ArrayListUnmanaged(u32) {
+    return &self.list;
+}
+```
+
+**Rationale:** Zig has no move semantics; returning such a member by
+value copies the allocation bookkeeping and leaks. Fresh values
+(`return Type.empty`) and uppercase objects (type namespaces) are
+exempt, matching zlint's heuristic.
+
+### returned-stack-reference — error, `expr` (zlint returned-stack-reference)
+
+Returning a pointer or slice to a stack-allocated local.
+
+```zig
+// bad
+fn dangling() *u32 {
+    var x: u32 = 1;
+    return &x;
+}
+fn alsoBad() []u32 {
+    var arr: [2]u32 = .{ 1, 2 };
+    return arr[0..];
+}
+```
+
+**Rationale:** the stack frame is gone when the function returns; using
+the pointer is undefined behavior. Only direct `return &local` and
+`return local[..]` are detected (zlint's approximation); parameters and
+captures are not flagged.
+
+### unsafe-undefined — warning, `decl` (zlint unsafe-undefined)
+
+Initializing a variable to `undefined` without a safety comment.
+
+```zig
+// bad
+var x: u32 = undefined;
+
+// good
+// SAFETY: x is fully written by init before any read.
+var x: u32 = undefined;
+var arr: [10]u8 = undefined; // arrays are exempt
+```
+
+**Rationale:** reading uninitialized memory is undefined behavior in
+release builds. Exemptions (zlint semantics): array-typed declarations,
+a `// SAFETY:` comment on the line above, `test` blocks, and destructors
+(`deinit`/`destroy`/`reset`). Container **fields** defaulting to
+`undefined` are always flagged (see unsafe-undefined-field) — arrays
+included. `x.* = undefined` invalidation and type whitelists are not
+ported.
+
+### unsafe-undefined-field — warning, `decl` (zlint unsafe-undefined, field case)
+
+A container field whose default value is `undefined`.
+
+```zig
+// bad
+const Conf = struct { bad: u32 = undefined };
+
+// good
+const Conf = struct { bad: u32 };
+```
+
+**Rationale:** a defaulted-to-undefined field hides uninitialized reads
+behind `.{}` initializations; force consumers to provide a value. Unlike
+variable declarations, array-typed fields are not exempt (zlint
+semantics).
 
 ### no-debug-print — warning, `call` (zlint no-print)
 

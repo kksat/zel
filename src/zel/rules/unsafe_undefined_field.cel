@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "unsafe-undefined-field",
+  target: "decl",
+  severity: "warning",
+  condition: node.kind == "field" && node.init_kind == "undefined" && !node.in_test,
+  message: "field '" + node.name + "' defaults to undefined; force consumers to initialize it"
+}

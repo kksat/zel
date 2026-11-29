@@ -22,7 +22,12 @@ inline-this                    warning  expr
 line-length                    warning  line
 named-discard                  warning  decl
 no-debug-print                 warning  call
+no-unresolved                  error    call
 no-underscore-prefix           warning  decl
+must-return-ref                warning  expr
+returned-stack-reference       error    expr
+unsafe-undefined               warning  decl
+unsafe-undefined-field         warning  decl
 parse-error                    error    file
 prefer-annotated-init          warning  decl
 print-literal-write-all        warning  call

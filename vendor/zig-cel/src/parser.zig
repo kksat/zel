@@ -437,6 +437,13 @@ pub const Parser = struct {
     fn qualifiedFunctionName(p: *P, target: NodeIndex, name: []const u8) ?[]const u8 {
         const t = p.nodes.items[target];
         if (t.kind != .ident or t.flags.abs) return null;
+        // zel patch: the `sem` namespace for host-provided rule functions
+        // (sem.decl_of, sem.import_resolved). Any member name is accepted
+        // here; the rule loader and the compiler's host registry validate
+        // the exact names.
+        if (std.mem.eql(u8, t.payload.str, "sem")) {
+            return std.fmt.allocPrint(p.alloc, "sem.{s}", .{name}) catch null;
+        }
         if (std.mem.eql(u8, t.payload.str, "math") and p.options.ext.math) {
             for (math_fns) |fn_name| {
                 if (std.mem.eql(u8, fn_name, name)) {

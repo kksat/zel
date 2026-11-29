@@ -241,6 +241,7 @@ pub fn build(b: *Build) !void {
             .{ .name = "include-exclude", .args = &.{ "lint", "test/fixtures/scoped" }, .expected = "test/fixtures/scoped.expected" },
             .{ .name = "json-format", .args = &.{ "lint", "--format=json", "test/fixtures/basic/naming.zig" }, .expected = "test/fixtures/json.expected" },
             .{ .name = "example-project", .args = &.{ "lint", "example" }, .expected = "example/example.expected" },
+            .{ .name = "sem-rules", .args = &.{ "lint", "test/fixtures/sem" }, .expected = "test/fixtures/sem.expected" },
             .{ .name = "list-rules", .args = &.{ "lint", "--list-rules" }, .expected = "test/fixtures/list_rules.expected", .exit_code = 0 },
         };
         for (cases) |case| {
