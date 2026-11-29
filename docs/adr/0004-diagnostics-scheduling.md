@@ -21,3 +21,11 @@ zel's rule evaluation is scheduled as follows:
 
 Parse errors, `ast-check`, and build-on-save are untouched (ADR-0001
 boundary rule).
+
+**Implementation status (m3):** the sem-call budget is live (64 calls
+per rule evaluation, surfaced as a rule error). The syntactic/semantic
+split and the per-document generation counter are not yet implemented:
+all rules currently run on every diagnostics pass, which measurement
+has not yet shown to be a problem (the engine re-uses ZLS's parsed
+tree; sem resolution is cached per run). Implement the split if
+keystroke latency on large files becomes measurable.
