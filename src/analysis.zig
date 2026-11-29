@@ -358,6 +358,26 @@ const Walker = struct {
     pending_is_alias_init: bool = false,
     pending_container_name: ?[]const u8 = null,
 
+    const ReturnTypeInfo = struct {
+        text: []const u8,
+        has_error_union: bool,
+    };
+
+    /// Return type text and error-union-ness. `!T` (inferred) keeps the `!`
+    /// as a token before the type node; `E!T` is an error_union node.
+    fn returnTypeInfo(self: *const Walker, rt: Node.Index) ReturnTypeInfo {
+        const base = self.nodeText(rt);
+        if (self.ast.nodeTag(rt) == .error_union) {
+            return .{ .text = base, .has_error_union = true };
+        }
+        const first = self.ast.firstToken(rt);
+        if (first > 0 and self.ast.tokenTag(first - 1) == .bang) {
+            const text = std.fmt.allocPrint(self.alloc, "!{s}", .{base}) catch base;
+            return .{ .text = text, .has_error_union = true };
+        }
+        return .{ .text = base, .has_error_union = false };
+    }
+
     fn tokenText(self: *const Walker, tok: TokenIndex) []const u8 {
         return self.ast.tokenSlice(tok);
     }
@@ -497,7 +517,7 @@ const Walker = struct {
                             import_path = classification.import_path;
                         }
                         // Container member tables for named container decls.
-                        if (isTypeInitKind(classification.kind) and name.len > 0) {
+                        if (isContainerInitKind(classification.kind) and name.len > 0) {
                             try self.registerTypeMembers(name, init);
                         }
                     }
@@ -506,17 +526,17 @@ const Walker = struct {
                     const proto = self.fnProtoOf(node);
                     const name = if (proto.name_token) |t| self.tokenText(t) else "";
                     const return_type_node = proto.ast.return_type.unwrap();
-                    const return_type_text = if (return_type_node) |rt| self.nodeText(rt) else "void";
+                    const ret_info: ReturnTypeInfo = if (return_type_node) |rt| self.returnTypeInfo(rt) else .{ .text = "void", .has_error_union = false };
                     const doc = self.docComment(self.ast.firstToken(node));
                     const info = DeclInfo{
                         .name = name,
                         .kind = "fn",
                         .is_pub = proto.visib_token != null,
-                        .is_type_decl = std.mem.eql(u8, return_type_text, "type"),
+                        .is_type_decl = std.mem.eql(u8, ret_info.text, "type"),
                         .init_kind = "fn",
                         .doc_deprecated = doc.deprecated,
                         .import_path = "",
-                        .has_error_union_return = if (return_type_node) |rt| self.ast.nodeTag(rt) == .error_union else false,
+                        .has_error_union_return = ret_info.has_error_union,
                     };
                     if (name.len > 0) try self.file_decls.put(name, info);
                 },
@@ -553,7 +573,8 @@ const Walker = struct {
                     const name = if (proto.name_token) |t| self.tokenText(t) else "";
                     if (name.len == 0) continue;
                     const return_type_node = proto.ast.return_type.unwrap();
-                    const return_type_text = if (return_type_node) |rt| self.nodeText(rt) else "void";
+                    const ret_info: ReturnTypeInfo = if (return_type_node) |rt| self.returnTypeInfo(rt) else .{ .text = "void", .has_error_union = false };
+                    const return_type_text = ret_info.text;
                     const doc = self.docComment(self.ast.firstToken(member));
                     try tm.decls.put(name, {});
                     try tm.infos.put(name, .{
@@ -564,7 +585,7 @@ const Walker = struct {
                         .init_kind = "fn",
                         .doc_deprecated = doc.deprecated,
                         .import_path = "",
-                        .has_error_union_return = if (return_type_node) |rt| self.ast.nodeTag(rt) == .error_union else false,
+                        .has_error_union_return = ret_info.has_error_union,
                     });
                 },
                 .global_var_decl, .local_var_decl, .simple_var_decl, .aligned_var_decl => {
@@ -586,7 +607,7 @@ const Walker = struct {
                         .has_error_union_return = false,
                     });
                     if (init_node) |init| {
-                        if (isTypeInitKind(classification.kind)) {
+                        if (isContainerInitKind(classification.kind)) {
                             try self.registerTypeMembers(name, init);
                         }
                     }
@@ -798,7 +819,8 @@ const Walker = struct {
         }
 
         const return_type_node = proto.ast.return_type.unwrap();
-        const return_type_text = if (return_type_node) |rt| self.nodeText(rt) else "void";
+        const ret_info: ReturnTypeInfo = if (return_type_node) |rt| self.returnTypeInfo(rt) else .{ .text = "void", .has_error_union = false };
+        const return_type_text = ret_info.text;
 
         // Signature private-type analysis (approximation: file-scope decls).
         var private_types = std.ArrayList([]const u8).empty;
@@ -852,7 +874,7 @@ const Walker = struct {
         fact.params = try params.toOwnedSlice(self.alloc);
         fact.return_type = return_type_text;
         fact.returns_type = std.mem.eql(u8, return_type_text, "type");
-        fact.has_error_union_return = if (return_type_node) |rt| ast.nodeTag(rt) == .error_union else false;
+        fact.has_error_union_return = ret_info.has_error_union;
         fact.is_type_decl = fact.returns_type;
         fact.container_kind = self.ctx.container_kind;
         fact.container_name = self.ctx.container_name;
@@ -1643,16 +1665,21 @@ const Walker = struct {
 
     // ---------------- full.* helpers ----------------
 
+    /// Like `ast.fnProtoSimple`/`fnProtoOne`, but the returned params slice
+    /// is arena-allocated so it stays valid across recursive walks.
     fn fnProtoOf(self: *Walker, node: Node.Index) Ast.full.FnProto {
         const ast = self.ast;
+        var buf: [1]Node.Index = undefined;
         switch (ast.nodeTag(node)) {
             .fn_proto_simple => {
-                var buf: [1]Node.Index = undefined;
-                return ast.fnProtoSimple(&buf, node);
+                var proto = ast.fnProtoSimple(&buf, node);
+                proto.ast.params = self.dupeNodes(proto.ast.params);
+                return proto;
             },
             .fn_proto_one => {
-                var buf: [1]Node.Index = undefined;
-                return ast.fnProtoOne(&buf, node);
+                var proto = ast.fnProtoOne(&buf, node);
+                proto.ast.params = self.dupeNodes(proto.ast.params);
+                return proto;
             },
             .fn_proto_multi => return ast.fnProtoMulti(node),
             .fn_proto => return ast.fnProto(node),
@@ -1662,6 +1689,13 @@ const Walker = struct {
             },
             else => unreachable,
         }
+    }
+
+    fn dupeNodes(self: *Walker, nodes: []const Node.Index) []Node.Index {
+        if (nodes.len == 0) return &.{};
+        const out = self.alloc.alloc(Node.Index, nodes.len) catch return &.{};
+        @memcpy(out, nodes);
+        return out;
     }
 
     fn varDeclOf(self: *Walker, node: Node.Index) Ast.full.VarDecl {
@@ -1693,12 +1727,18 @@ const Walker = struct {
         }
     }
 
+    /// Like `ast.callOne`, but the returned params slice is arena-allocated
+    /// so it stays valid across recursive walks.
     fn callOf(self: *Walker, node: Node.Index) Ast.full.Call {
         const ast = self.ast;
-        var buf: [1]Node.Index = undefined;
         switch (ast.nodeTag(node)) {
             .call, .call_comma => return ast.callFull(node),
-            .call_one, .call_one_comma => return ast.callOne(&buf, node),
+            .call_one, .call_one_comma => {
+                var buf: [1]Node.Index = undefined;
+                var call = ast.callOne(&buf, node);
+                call.ast.params = self.dupeNodes(call.ast.params);
+                return call;
+            },
             else => unreachable,
         }
     }
@@ -2118,6 +2158,11 @@ const Walker = struct {
 
 // ---------------------------------------------------------------------------
 // Helpers
+
+fn isContainerInitKind(kind: []const u8) bool {
+    return std.mem.eql(u8, kind, "struct") or std.mem.eql(u8, kind, "enum") or
+        std.mem.eql(u8, kind, "union") or std.mem.eql(u8, kind, "opaque");
+}
 
 fn isTypeInitKind(kind: []const u8) bool {
     return std.mem.eql(u8, kind, "struct") or std.mem.eql(u8, kind, "enum") or
