@@ -14,6 +14,7 @@ const ast = @import("../ast.zig");
 const offsets = @import("../offsets.zig");
 const Uri = @import("../Uri.zig");
 const code_actions = @import("code_actions.zig");
+const zel_diagnostics = @import("zel_diagnostics.zig");
 const tracy = @import("tracy");
 
 const Zir = std.zig.Zir;
@@ -66,6 +67,8 @@ pub fn generateDiagnostics(
             var analyser = server.initAnalyser(arena, handle);
             defer analyser.deinit();
             try code_actions.collectAutoDiscardDiagnostics(&analyser, handle, arena, &diagnostics, server.offset_encoding);
+            // zel: CEL rule diagnostics (the one seam; see docs/adr/0001)
+            try zel_diagnostics.generateDiagnostics(server, handle, arena, &diagnostics);
         }
 
         if (config.warn_style and handle.tree.mode == .zig) {

@@ -331,28 +331,24 @@ fn walkDir(alloc: std.mem.Allocator, abs_dir: []const u8, files: *std.ArrayList(
 // ---------------------------------------------------------------------------
 // Per-file linting
 
-pub fn lintFile(
+/// Analyze an already-parsed tree and evaluate all applicable rules.
+/// Shared by the headless CLI and the language-server glue: the caller
+/// owns parsing (and, in the server, supplies ZLS's tree).
+pub fn lintTree(
     gpa: std.mem.Allocator,
     out_alloc: std.mem.Allocator,
     ruleset: *RuleSet,
+    ast: *std.zig.Ast,
+    source: [:0]const u8,
     abs_path: []const u8,
     display_path: []const u8,
 ) ![]Diagnostic {
-    const source_z = fsio.readFileAllocSentinel(gpa, abs_path, 64 * 1024 * 1024) catch |err| switch (err) {
-        error.IsDir => return &.{},
-        else => return err,
-    };
-    defer gpa.free(source_z);
-
-    var ast = try std.zig.Ast.parse(gpa, source_z, .{});
-    defer ast.deinit(gpa);
-
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const alloc = arena.allocator();
 
     const rules = try ruleset.rulesForFile(alloc, abs_path);
-    const result = try analysis.analyze(alloc, &ast, source_z, display_path);
+    const result = try analysis.analyze(alloc, ast, source, display_path);
 
     var diagnostics = std.ArrayList(Diagnostic).empty;
 
@@ -397,7 +393,7 @@ pub fn lintFile(
     }
 
     // noqa suppression.
-    const sup = try suppress.scan(alloc, source_z);
+    const sup = try suppress.scan(alloc, source);
     var kept = std.ArrayList(Diagnostic).empty;
     for (diagnostics.items) |diag| {
         if (suppress.isSuppressed(&sup, diag.line, diag.rule_id)) continue;
@@ -419,6 +415,25 @@ pub fn lintFile(
         });
     }
     return final.toOwnedSlice(out_alloc);
+}
+
+pub fn lintFile(
+    gpa: std.mem.Allocator,
+    out_alloc: std.mem.Allocator,
+    ruleset: *RuleSet,
+    abs_path: []const u8,
+    display_path: []const u8,
+) ![]Diagnostic {
+    const source_z = fsio.readFileAllocSentinel(gpa, abs_path, 64 * 1024 * 1024) catch |err| switch (err) {
+        error.IsDir => return &.{},
+        else => return err,
+    };
+    defer gpa.free(source_z);
+
+    var ast = try std.zig.Ast.parse(gpa, source_z, .{});
+    defer ast.deinit(gpa);
+
+    return lintTree(gpa, out_alloc, ruleset, &ast, source_z, abs_path, display_path);
 }
 
 fn diagnosticLessThan(_: void, a: Diagnostic, b: Diagnostic) bool {

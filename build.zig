@@ -464,6 +464,21 @@ fn createZLSModule(
         },
     });
 
+    // zel: the CEL rule engine (src/zel/), imported by the diagnostics
+    // seam (seam exception list, docs/adr/0001).
+    const cel_module = b.dependency("zig_cel", .{
+        .target = options.target,
+        .optimize = options.optimize,
+    }).module("cel");
+    const zel_module = b.createModule(.{
+        .root_source_file = b.path("src/zel/zel.zig"),
+        .target = options.target,
+        .imports = &.{
+            .{ .name = "cel", .module = cel_module },
+        },
+    });
+    zls_module.addImport("zel", zel_module);
+
     if (options.target.result.os.tag == .windows) {
         zls_module.linkSystemLibrary("advapi32", .{});
     }

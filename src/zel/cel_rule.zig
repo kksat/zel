@@ -248,7 +248,7 @@ fn failLoad(
     args: anytype,
 ) std.mem.Allocator.Error!LoadResult {
     const msg = try std.fmt.allocPrint(arena.allocator(), fmt, args);
-    const resolved_end = end_offset orelse offset + 1;
+    const resolved_end = end_offset orelse (offset + 1);
     return .{
         .err = .{
             .backing = backing,

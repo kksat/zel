@@ -31,12 +31,17 @@
             .hash = "N-V-__8AABliiwINsxd0JlQwa91JejjvuOTL4S_Y6biDBTQG",
             .lazy = true,
         },
+        .zig_cel = .{
+            .path = "vendor/zig-cel",
+        },
     },
     .paths = .{
         "src",
+        "vendor",
         "build.zig",
         "build.zig.zon",
         "LICENSE",
+        "LICENSE-ZLS",
         "README.md",
         "schema.json",
     },
