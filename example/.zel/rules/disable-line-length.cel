@@ -1,0 +1,5 @@
+// Turn off the builtin line-length rule for generated code below example/.
+zel.Disable{
+  rule: "line-length",
+  paths: ["src/generated/**"]
+}

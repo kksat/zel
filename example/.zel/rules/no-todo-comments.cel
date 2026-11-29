@@ -1,0 +1,8 @@
+// Custom rule: forbid TODO comments everywhere below example/.
+zel.Rule{
+  id: "no-todo-comments",
+  target: "line",
+  severity: "warning",
+  condition: node.text.contains("TODO"),
+  message: "finish the work instead of leaving a TODO"
+}

@@ -1,0 +1,11 @@
+// Custom rule scoped with include/exclude: for src/ files (but not the
+// vendored directory), discourage std.fs.cwd() usage.
+zel.Rule{
+  id: "no-direct-file-io",
+  target: "call",
+  severity: "warning",
+  condition: node.callee == "std.fs.cwd",
+  message: "take an Io/Dir parameter instead of touching the process cwd",
+  include: ["src/**"],
+  exclude: ["src/generated/**"]
+}

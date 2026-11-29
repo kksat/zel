@@ -41,6 +41,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "rule-disable", .args = &.{"test/fixtures/disable"}, .expected = "test/fixtures/disable.expected" },
         .{ .name = "include-exclude", .args = &.{"test/fixtures/scoped"}, .expected = "test/fixtures/scoped.expected" },
         .{ .name = "json-format", .args = &.{ "--format=json", "test/fixtures/basic/naming.zig" }, .expected = "test/fixtures/json.expected" },
+        .{ .name = "example-project", .args = &.{"example"}, .expected = "example/example.expected" },
         .{ .name = "list-rules", .args = &.{"--list-rules"}, .expected = "test/fixtures/list_rules.expected", .exit_code = 0 },
     };
     for (cases) |case| {

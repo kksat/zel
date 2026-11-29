@@ -1,0 +1,8 @@
+// Custom rule: public functions below example/ must have doc comments.
+zel.Rule{
+  id: "require-doc-comments",
+  target: "decl",
+  severity: "info",
+  condition: node.kind == "fn" && node.is_pub && !node.has_doc,
+  message: "public function '" + node.name + "' should have a doc comment"
+}
