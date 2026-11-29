@@ -166,6 +166,10 @@ const DeclInfo = struct {
     doc_deprecated: bool,
     import_path: []const u8,
     has_error_union_return: bool,
+    /// For fn members: the first parameter's name and type text, used to
+    /// distinguish methods (self receiver) from static functions.
+    first_param_name: []const u8 = "",
+    first_param_type: []const u8 = "",
 };
 
 const TypeMembers = struct {
@@ -576,6 +580,13 @@ const Walker = struct {
                     const ret_info: ReturnTypeInfo = if (return_type_node) |rt| self.returnTypeInfo(rt) else .{ .text = "void", .has_error_union = false };
                     const return_type_text = ret_info.text;
                     const doc = self.docComment(self.ast.firstToken(member));
+                    var first_param_name: []const u8 = "";
+                    var first_param_type: []const u8 = "";
+                    var pit0 = proto.iterate(self.ast);
+                    if (pit0.next()) |param0| {
+                        first_param_name = if (param0.name_token) |t| self.tokenText(t) else "";
+                        first_param_type = if (param0.type_expr) |te| self.nodeText(te) else "";
+                    }
                     try tm.decls.put(name, {});
                     try tm.infos.put(name, .{
                         .name = name,
@@ -586,6 +597,8 @@ const Walker = struct {
                         .doc_deprecated = doc.deprecated,
                         .import_path = "",
                         .has_error_union_return = ret_info.has_error_union,
+                        .first_param_name = first_param_name,
+                        .first_param_type = first_param_type,
                     });
                 },
                 .global_var_decl, .local_var_decl, .simple_var_decl, .aligned_var_decl => {
@@ -1421,7 +1434,16 @@ const Walker = struct {
                     const type_name = lastSegment(fact.receiver_type);
                     if (self.type_members.get(type_name)) |tm| {
                         if (tm.decls.contains(member) and !tm.fields.contains(member)) {
-                            fact.member_is_decl = true;
+                            // Methods (self receiver) are called through
+                            // instances legitimately; only static decls
+                            // should go through the type.
+                            const is_method = if (tm.infos.get(member)) |info|
+                                (std.mem.eql(u8, info.kind, "fn") and
+                                    (std.mem.eql(u8, info.first_param_name, "self") or
+                                        std.mem.startsWith(u8, info.first_param_type, "*")))
+                            else
+                                false;
+                            fact.member_is_decl = !is_method;
                         }
                     }
                 }
@@ -1885,8 +1907,6 @@ const Walker = struct {
             .@"orelse",
             .bool_and,
             .bool_or,
-            .array_type,
-            .slice_open,
             .array_access,
             .array_init_one,
             .array_init_one_comma,
@@ -1965,9 +1985,6 @@ const Walker = struct {
                 return buf[0..n];
             },
 
-            .array_type_sentinel,
-            .slice,
-            .slice_sentinel,
             .array_init,
             .array_init_comma,
             .struct_init,
@@ -1979,8 +1996,8 @@ const Walker = struct {
             .tagged_union_enum_tag,
             .tagged_union_enum_tag_trailing,
             .container_field,
-            .@"asm",
             => {
+                // data: [type/arg/cond node, ExtraIndex to SubRange of nodes]
                 const first, const extra_index = ast.nodeData(node).node_and_extra;
                 const range = ast.extraData(extra_index, Node.SubRange);
                 const members = ast.extraDataSlice(range, Node.Index);
@@ -1988,6 +2005,63 @@ const Walker = struct {
                 all[0] = first;
                 @memcpy(all[1..], members);
                 return all;
+            },
+
+            // These node_and_extra layouts point at non-SubRange extra
+            // structs; extract children via the full.* helpers.
+            .slice_open => {
+                const sl = ast.sliceOpen(node);
+                var n: usize = 0;
+                buf[n] = sl.ast.sliced;
+                n += 1;
+                if (sl.ast.sentinel.unwrap()) |sent| {
+                    if (n < buf.len) {
+                        buf[n] = sent;
+                        n += 1;
+                    }
+                }
+                return buf[0..n];
+            },
+            .slice, .slice_sentinel => {
+                const sl = switch (tag) {
+                    .slice_sentinel => ast.sliceSentinel(node),
+                    else => ast.slice(node),
+                };
+                var children = std.ArrayList(Node.Index).empty;
+                children.append(self.alloc, sl.ast.sliced) catch {};
+                if (sl.ast.sentinel.unwrap()) |sent| {
+                    children.append(self.alloc, sent) catch {};
+                }
+                // (Slice start/end bounds are token-encoded in this
+                // layout and are not walked; they are near-always plain
+                // identifiers.)
+                return children.items;
+            },
+            .array_type_sentinel => {
+                const at = ast.arrayTypeSentinel(node);
+                var n: usize = 0;
+                buf[n] = at.ast.elem_count;
+                n += 1;
+                if (at.ast.sentinel.unwrap()) |sent| {
+                    if (n < buf.len) {
+                        buf[n] = sent;
+                        n += 1;
+                    }
+                }
+                return buf[0..n];
+            },
+            .array_type => {
+                const at = ast.arrayType(node);
+                buf[0] = at.ast.elem_count;
+                buf[1] = at.ast.elem_type;
+                return buf[0..2];
+            },
+            .@"asm", .asm_simple => {
+                // asm templates/operands rarely contain lintable nodes;
+                // walk only the template expression.
+                const a = if (tag == .asm_simple) ast.asmSimple(node) else ast.asmFull(node);
+                buf[0] = a.ast.template;
+                return buf[0..1];
             },
 
             .assign_destructure,
@@ -2006,7 +2080,6 @@ const Walker = struct {
             .unwrap_optional,
             .grouped_expression,
             .asm_input,
-            .asm_simple,
             => {
                 buf[0] = ast.nodeData(node).node_and_token[0];
                 return buf[0..1];
