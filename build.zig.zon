@@ -1,0 +1,20 @@
+.{
+    .name = .zel,
+    .version = "0.1.0",
+    .fingerprint = 0xfaa9860510dde9d0,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .zig_cel = .{
+            .url = "https://github.com/kksat/zig-cel/archive/7f0c3ace87168ffcdecb143044b2cbe3d2d87c7a.tar.gz",
+            .hash = "zig_cel-0.1.0-wNXprULxBQAY4KtjX9WWcnQYE7AlU3-4aC3AnPQXeg-O",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "test",
+        "LICENSE",
+        "README.md",
+    },
+}
