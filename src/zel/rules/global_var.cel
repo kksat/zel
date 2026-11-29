@@ -1,0 +1,7 @@
+zel.Rule{
+  id: "global-var-decl",
+  target: "decl",
+  severity: "info",
+  condition: node.kind == "var" && node.is_container_level,
+  message: "global var declaration: mutable container-level state; prefer const"
+}

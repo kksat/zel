@@ -1,0 +1,8 @@
+zel.Rule{
+  id: "dot-slash-import",
+  target: "call",
+  severity: "info",
+  condition: node.callee == "@import" && node.arg_count == 1 &&
+    node.args[0].text.startsWith("./"),
+  message: "a ./ is not needed in imports"
+}

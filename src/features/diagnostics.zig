@@ -26,7 +26,6 @@ pub fn generateDiagnostics(
     const tracy_zone = tracy.trace(@src());
     defer tracy_zone.end();
 
-    const config = &server.config_manager.config;
 
     if (handle.tree.errors.len == 0) {
         const tracy_zone2 = tracy.traceNamed(@src(), "ast-check");
@@ -67,16 +66,11 @@ pub fn generateDiagnostics(
             var analyser = server.initAnalyser(arena, handle);
             defer analyser.deinit();
             try code_actions.collectAutoDiscardDiagnostics(&analyser, handle, arena, &diagnostics, server.offset_encoding);
-            // zel: CEL rule diagnostics (the one seam; see docs/adr/0001)
+            // zel: CEL rule diagnostics (the one seam; see docs/adr/0001).
+            // They replace ZLS's warn_style and global-var checks; those
+            // config flags no longer gate anything — the checks are zel
+            // rules governed by .zel/rules, zel.Disable, and noqa.
             try zel_diagnostics.generateDiagnostics(server, handle, arena, &diagnostics);
-        }
-
-        if (config.warn_style and handle.tree.mode == .zig) {
-            try collectWarnStyleDiagnostics(&handle.tree, arena, &diagnostics, server.offset_encoding);
-        }
-
-        if (config.highlight_global_var_declarations and handle.tree.mode == .zig) {
-            try collectGlobalVarDiagnostics(&handle.tree, arena, &diagnostics, server.offset_encoding);
         }
 
         try server.diagnostics_collection.pushSingleDocumentDiagnostics(
