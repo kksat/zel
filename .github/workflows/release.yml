@@ -43,11 +43,11 @@ jobs:
           - target: aarch64-macos
             zig_target: aarch64-macos.13.0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: master
       - name: Build
@@ -67,7 +67,7 @@ jobs:
           cp zig-out/bin/zel dist/zel
           tar -C dist -czf "dist/${name}.tar.gz" zel
           rm dist/zel
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries-${{ matrix.target }}
           path: dist/*
@@ -78,7 +78,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: binaries-*
           path: dist
@@ -86,7 +86,7 @@ jobs:
       - name: Generate checksums
         working-directory: dist
         run: sha256sum -- *.tar.gz > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: SHA256SUMS
           path: dist/SHA256SUMS
@@ -120,15 +120,15 @@ jobs:
       TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'kksat/homebrew-tap' }}
     steps:
       # The formula template can be repaired without changing an immutable tag.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: SHA256SUMS
           path: dist-checksums
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: binaries-*
           path: dist
@@ -137,7 +137,7 @@ jobs:
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: test -n "$TAP_TOKEN" || { echo 'HOMEBREW_TAP_TOKEN is required'; exit 1; }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.TAP_REPO }}
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -157,7 +157,9 @@ jobs:
             -e "s/__SHA256_AARCH64_LINUX__/$(sha aarch64-linux)/g" \
             -e "s/__SHA256_X86_64_MACOS__/$(sha x86_64-macos)/g" \
             -e "s/__SHA256_AARCH64_MACOS__/$(sha aarch64-macos)/g" \
-            Formula/zel.rb > tap/Formula/zel.rb
+            Formula/zel.rb \
+            | awk 'rendered { print; next } /^#/ { next } { rendered = 1; print }' \
+            > tap/Formula/zel.rb
           if grep -q '^[^#]*__[A-Z0-9_]*__' tap/Formula/zel.rb; then
             echo 'Unresolved formula placeholders' >&2
             exit 1
