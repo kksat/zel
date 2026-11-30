@@ -99,8 +99,17 @@ pub fn build(b: *Build) !void {
 
     const version_data_module = blk: {
         const gen_version_data_cmd = b.addRunArtifact(gen_exe);
-        const version = if (zls_version.pre == null) b.fmt("{f}", .{zls_version}) else "master";
-        gen_version_data_cmd.addArgs(&.{ "--langref-version", version });
+        // The Zig language version used for language data is `minimum_zig_version`
+        // from build.zig.zon — per the manifest docs, that is the field for the
+        // required Zig version — while `.version` is zel's own package version.
+        // A tagged minimum Zig version links builtin documentation to that
+        // release's langref; a development build tracks master.
+        const min_build_zig = std.SemanticVersion.parse(minimum_build_zig_version) catch unreachable;
+        const langref_version: []const u8 = if (min_build_zig.pre == null)
+            b.fmt("{d}.{d}.0", .{ min_build_zig.major, min_build_zig.minor })
+        else
+            "master";
+        gen_version_data_cmd.addArgs(&.{ "--langref-version", langref_version });
 
         gen_version_data_cmd.addArg("--langref-path");
         gen_version_data_cmd.addFileArg(b.path("src/tools/langref.html.in"));
@@ -763,17 +772,8 @@ const Build = blk: {
     const min_build_zig = std.SemanticVersion.parse(minimum_build_zig_version) catch unreachable;
     const min_runtime_zig = std.SemanticVersion.parse(minimum_runtime_zig_version) catch unreachable;
 
-    const min_build_zig_is_tagged = min_build_zig.pre == null;
-    const min_runtime_is_tagged = min_build_zig.pre == null;
-
-    const min_build_zig_simple: std.SemanticVersion = .{ .major = min_build_zig.major, .minor = min_build_zig.minor, .patch = 0 };
-    const min_runtime_zig_simple: std.SemanticVersion = .{ .major = min_runtime_zig.major, .minor = min_runtime_zig.minor, .patch = 0 };
-
     std.debug.assert(zls_version.pre == null or std.mem.eql(u8, zls_version.pre.?, "dev"));
     std.debug.assert(zls_version.build == null);
-    const zls_version_is_tagged = zls_version.pre == null;
-    const zls_version_simple: std.SemanticVersion = .{ .major = zls_version.major, .minor = zls_version.minor, .patch = 0 };
-    const zls_version_simple_str = std.fmt.comptimePrint("{d}.{d}.0", .{ zls_version.major, zls_version.minor });
 
     if (min_runtime_zig.order(min_build_zig) == .gt) {
         const message = std.fmt.comptimePrint(
@@ -788,55 +788,17 @@ const Build = blk: {
         @compileError(message);
     }
 
-    // check that the ZLS version and minimum build version make sense
-    if (zls_version_is_tagged) {
-        // A different patch version is allowed (e.g ZLS 0.15.0 can require Zig 0.15.1)
-
-        if (!min_build_zig_is_tagged or zls_version_simple.order(min_build_zig_simple) != .eq) {
-            const message = std.fmt.comptimePrint(
-                \\A tagged release of ZLS should have the same tagged release of Zig as the minimum build requirement:
-                \\          ZLS version: {[current_version]s}
-                \\  minimum Zig version: {[minimum_version]s}
-                \\
-                \\This is a developer error. Set `minimum_zig_version` in `build.zig.zon` to {[current_version]s}.
-            , .{ .current_version = zls_version_simple_str, .minimum_version = minimum_build_zig_version });
-            @compileError(message);
-        }
-        if (!min_runtime_is_tagged or zls_version_simple.order(min_runtime_zig_simple) != .eq) {
-            const message = std.fmt.comptimePrint(
-                \\A tagged release of ZLS should have the same tagged release of Zig as the minimum runtime version:
-                \\          ZLS version: {[current_version]s}
-                \\  minimum Zig version: {[minimum_version]s}
-                \\
-                \\This is a developer error. Set `minimum_runtime_zig_version` in `build.zig` to `{[current_version]s}`.
-            , .{ .current_version = zls_version_simple_str, .minimum_version = minimum_runtime_zig_version });
-            @compileError(message);
-        }
-    } else {
-        if (!min_build_zig_is_tagged and zls_version_simple.order(min_build_zig_simple) != .eq) {
-            const message = std.fmt.comptimePrint(
-                \\A development build of ZLS should have a tagged release of Zig as the minimum build requirement or
-                \\have a development build of Zig as the minimum build requirement with the same major and minor version.
-                \\          ZLS version: {d}.{d}.*
-                \\  minimum Zig version: {s}
-                \\
-                \\
-                \\This is a developer error.
-            , .{ zls_version.major, zls_version.minor, minimum_build_zig_version });
-            @compileError(message);
-        }
-    }
+    // zel's own version is decoupled from the Zig version (ZLS releases were
+    // kept in lockstep with Zig releases; zel is versioned independently), so
+    // there is no requirement tying zls_version to the minimum Zig versions.
 
     // check minimum build version
     const is_current_zig_tagged_release = builtin.zig_version.pre == null;
     const is_min_build_zig_tagged_release = min_build_zig.pre == null;
-    const current_zig_simple: std.SemanticVersion = .{ .major = builtin.zig_version.major, .minor = builtin.zig_version.minor, .patch = 0 };
     if (switch (builtin.zig_version.order(min_build_zig)) {
         .lt => true,
         .eq => false,
-        .gt => (is_current_zig_tagged_release and !is_min_build_zig_tagged_release) or
-            // a tagged release of ZLS must be build with a tagged release of Zig that has the same major and minor version.
-            (zls_version_is_tagged and (min_build_zig_simple.order(current_zig_simple) != .eq)),
+        .gt => is_current_zig_tagged_release and !is_min_build_zig_tagged_release,
     }) {
         const message = std.fmt.comptimePrint(
             \\Your Zig version does not meet the minimum build requirement:
@@ -859,7 +821,7 @@ const Build = blk: {
         , .{
             .current_version = builtin.zig_version_string,
             .minimum_version = minimum_build_zig_version,
-            .required_zig_version_note = if (!zls_version_is_tagged) "(or greater)" else "",
+            .required_zig_version_note = "(or greater)",
         });
         @compileError(message);
     }

@@ -1,0 +1,49 @@
+name: release-please
+
+# Automates versioning from conventional commits on main:
+#
+# 1. On every push to main, release-please maintains a "chore(main): release
+#    vX.Y.Z" pull request that bumps the version in build.zig.zon,
+#    .release-please-manifest.json, and CHANGELOG.md.
+# 2. When that PR is merged, release-please pushes the v-prefixed tag and
+#    publishes the GitHub release with the changelog as its notes.
+# 3. This workflow then dispatches release.yml, which builds the release
+#    archives, uploads them to the release, and publishes the Homebrew tap
+#    formula.
+#
+# The explicit dispatch in step 3 is required because tags and releases created
+# with GITHUB_TOKEN do not fire `push`/`release` events; workflow_dispatch is
+# the one event that still triggers a workflow run.
+#
+# Version bumps follow conventional commits: `feat:` -> minor, `fix:` -> patch,
+# `feat!:`/`fix!:`/`BREAKING CHANGE:` -> major. Other types (chore, ci, docs,
+# test) appear in the changelog but do not bump the version.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - name: Dispatch the release workflow
+        if: ${{ steps.release.outputs.release_created == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG"

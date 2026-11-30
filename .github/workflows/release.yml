@@ -3,7 +3,14 @@ name: release
 # Builds release archives for the platforms the Homebrew formula covers,
 # publishes them as a GitHub release, and renders Formula/zel.rb into the
 # tap repository (default: kksat/homebrew-tap) so `brew install kksat/tap/zel`
-# works. Tags must be v-prefixed semantic versions (e.g. v0.1.0).
+# works.
+#
+# Releases are normally driven by release-please.yml: merging its
+# "chore(main): release vX.Y.Z" pull request tags vX.Y.Z, creates the GitHub
+# release, and dispatches this workflow. This workflow also runs when a
+# v-prefixed tag (e.g. v0.1.0) is pushed by a human, and can be dispatched
+# manually with a tag input to re-run or repair a release. Tags must be
+# v-prefixed semantic versions.
 on:
   push:
     tags:

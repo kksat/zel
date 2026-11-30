@@ -1,7 +1,8 @@
 .{
     .name = .zel,
-    // Remove `-dev` when tagging a new ZLS release and add it back on the next development cycle.
-    .version = "0.18.0-dev",
+    // Bumped by release-please via the x-release-please-version marker when
+    // a release pull request merges (see release-please-config.json).
+    .version = "0.0.1", // x-release-please-version
     // Specifies the minimum Zig version that is required to compile and test ZLS.
     // Must be a Zig version that is downloadable from https://ziglang.org/download/ or a mirror.
     //
