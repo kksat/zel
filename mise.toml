@@ -1,0 +1,52 @@
+[tools]
+zig = "0.18.0-dev.1385+f20d3fbca"
+
+[tasks.build]
+description = "Compile zel and install to zig-out/bin/zel"
+run = "zig build"
+
+[tasks.check]
+description = "Check if zel compiles (faster than full build)"
+run = "zig build check"
+
+[tasks.test]
+description = "Run all tests (ZLS suite + seam tests + e2e snapshots)"
+run = "zig build test"
+
+[tasks."test-e2e"]
+description = "Run only the zel e2e snapshot suite"
+run = "zig build zel-e2e"
+
+[tasks."test-analysis"]
+description = "Run only the analysis tests"
+run = "zig build test-analysis"
+
+[tasks.gen]
+description = "Regenerate config files"
+run = "zig build gen"
+
+[tasks.run]
+description = "Build and run zel (e.g. mise run run -- lint test/fixtures/basic)"
+depends = ["build"]
+run = "./zig-out/bin/zel"
+
+[tasks.install]
+description = "Install zel to ~/.local/bin"
+depends = ["build"]
+run = "install -Dm755 zig-out/bin/zel ~/.local/bin/zel"
+
+[tasks.uninstall]
+description = "Remove zel from ~/.local/bin"
+run = "rm -f ~/.local/bin/zel"
+
+[tasks.fmt]
+description = "Format all tracked Zig files"
+run = 'zig fmt $(git ls-files "*.zig")'
+
+[tasks.clean]
+description = "Remove build caches and install prefix"
+run = "rm -rf .zig-cache .zel-cache zig-out"
+
+[tasks.release]
+description = "Build all release artifacts (requires tar and 7z)"
+run = "zig build release"
