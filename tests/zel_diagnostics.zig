@@ -327,3 +327,36 @@ test "unused-decl ignores fn-pointer types but flags unused decls" {
         .{ .code = "unused-decl", .line = 0, .severity = .Warning },
     }, &.{});
 }
+
+test "useless-error-return exempts fn-ptr contracts, vtable stubs, and switch-arm calls" {
+    // exempt: vtable fn-pointer field contract types
+    try testZelDiagnostics(
+        \\pub const VTable = struct {
+        \\    run: *const fn (ptr: *anyopaque) anyerror!void,
+        \\    read: ?*const fn (ptr: *anyopaque) anyerror!u32 = null,
+        \\};
+    , &.{}, &.{"useless-error-return"});
+    // exempt: type-erased vtable stub impls
+    try testZelDiagnostics(
+        \\fn emptyStub(_: *anyopaque) !void {}
+    , &.{}, &.{"useless-error-return"});
+    // exempt: error propagated via switch-arm call in return
+    try testZelDiagnostics(
+        \\fn resolvePlain() error{OutOfMemory}!u32 { return error.OutOfMemory; }
+        \\fn lowerScalar(flag: bool) error{OutOfMemory}!u32 {
+        \\    return switch (flag) {
+        \\        true => 1,
+        \\        false => resolvePlain(),
+        \\    };
+        \\}
+    , &.{}, &.{"useless-error-return"});
+    // flagged: function that can never return an error
+    try testZelDiagnostics(
+        \\fn neverFails() !void {
+        \\    const x: u32 = 1;
+        \\    _ = x;
+        \\}
+    , &.{
+        .{ .code = "useless-error-return", .line = 0, .severity = .Warning },
+    }, &.{});
+}

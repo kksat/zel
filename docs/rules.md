@@ -643,9 +643,10 @@ fn neverErrors() void {
 ```
 
 **Rationale:** the error union forces every caller to handle an error that
-cannot happen. zel approximates "can never error" syntactically: no
-`try`, no `catch`, no `error.X` literal, and no `return call()` in the
-body.
+cannot happen. zel approximates "can never error" syntactically: no `try`, no
+`catch`, no `error.X` literal, and no tail-position call in `return` (including
+through `switch`, `if`, `orelse`, or labeled blocks). Function-pointer types
+and type-erased vtable callbacks (`*anyopaque` first parameter) are exempt.
 
 ### deprecated-call — warning, `call` (ziglint Z011)
 

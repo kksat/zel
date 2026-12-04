@@ -1474,12 +1474,8 @@ const Walker = struct {
         const operand = ast.nodeData(node).opt_node.unwrap();
         if (self.fn_stack.items.len > 0) {
             if (operand) |op| {
-                const opu = self.unwrapGrouped(op);
-                switch (ast.nodeTag(opu)) {
-                    .call, .call_comma, .call_one, .call_one_comma => {
-                        self.fn_stack.items[self.fn_stack.items.len - 1].has_return_call = true;
-                    },
-                    else => {},
+                if (self.returnExprCanCall(op, 0)) {
+                    self.fn_stack.items[self.fn_stack.items.len - 1].has_return_call = true;
                 }
             }
         }
@@ -1543,6 +1539,100 @@ const Walker = struct {
             self.stmt_ctx = .{ .kind = .return_stmt, .context_type = self.ctx.fn_return_type };
             try self.walkNode(op);
             self.stmt_ctx = saved;
+        }
+    }
+
+    /// Whether an expression in tail return position can propagate an error
+    /// returned by a call — directly (`return f()`), or through expression
+    /// control flow (`return switch (...) { ... => f() }`,
+    /// `return if (...) f() else g()`, `return x orelse f()`, or labeled block
+    /// `break :lbl f()`).
+    fn returnExprCanCall(self: *Walker, node_in: Node.Index, depth: usize) bool {
+        if (depth >= 32) return false;
+        const ast = self.ast;
+        const node = self.unwrapGrouped(node_in);
+        switch (ast.nodeTag(node)) {
+            .call, .call_comma, .call_one, .call_one_comma => return true,
+            .@"switch", .switch_comma => {
+                const sw = ast.switchFull(node);
+                for (sw.ast.cases) |case_node| {
+                    const case = switch (ast.nodeTag(case_node)) {
+                        .switch_case_one, .switch_case_inline_one => ast.switchCaseOne(case_node),
+                        else => ast.switchCase(case_node),
+                    };
+                    if (self.returnExprCanCall(case.ast.target_expr, depth + 1)) return true;
+                }
+                return false;
+            },
+            .@"if", .if_simple => {
+                const full_if = if (ast.nodeTag(node) == .if_simple) ast.ifSimple(node) else ast.ifFull(node);
+                if (self.returnExprCanCall(full_if.ast.then_expr, depth + 1)) return true;
+                if (full_if.ast.else_expr.unwrap()) |e| {
+                    if (self.returnExprCanCall(e, depth + 1)) return true;
+                }
+                return false;
+            },
+            .@"orelse" => {
+                const lhs, const rhs = ast.nodeData(node).node_and_node;
+                return self.returnExprCanCall(lhs, depth + 1) or self.returnExprCanCall(rhs, depth + 1);
+            },
+            .block_two, .block_two_semicolon => {
+                const x, const y = ast.nodeData(node).opt_node_and_opt_node;
+                if (x.unwrap()) |n| {
+                    if (self.blockHasBreakCall(n, depth + 1)) return true;
+                }
+                if (y.unwrap()) |n| {
+                    if (self.blockHasBreakCall(n, depth + 1)) return true;
+                }
+                return false;
+            },
+            .block, .block_semicolon => {
+                const members = ast.extraDataSlice(ast.nodeData(node).extra_range, Node.Index);
+                for (members) |stmt| {
+                    if (self.blockHasBreakCall(stmt, depth + 1)) return true;
+                }
+                return false;
+            },
+            else => return false,
+        }
+    }
+
+    fn blockHasBreakCall(self: *Walker, node_in: Node.Index, depth: usize) bool {
+        if (depth >= 32) return false;
+        const ast = self.ast;
+        const node = self.unwrapGrouped(node_in);
+        switch (ast.nodeTag(node)) {
+            .@"break" => {
+                _, const val = ast.nodeData(node).opt_token_and_opt_node;
+                if (val.unwrap()) |v| return self.returnExprCanCall(v, depth + 1);
+                return false;
+            },
+            .@"if", .if_simple => {
+                const full_if = if (ast.nodeTag(node) == .if_simple) ast.ifSimple(node) else ast.ifFull(node);
+                if (self.blockHasBreakCall(full_if.ast.then_expr, depth + 1)) return true;
+                if (full_if.ast.else_expr.unwrap()) |e| {
+                    if (self.blockHasBreakCall(e, depth + 1)) return true;
+                }
+                return false;
+            },
+            .block_two, .block_two_semicolon => {
+                const x, const y = ast.nodeData(node).opt_node_and_opt_node;
+                if (x.unwrap()) |n| {
+                    if (self.blockHasBreakCall(n, depth + 1)) return true;
+                }
+                if (y.unwrap()) |n| {
+                    if (self.blockHasBreakCall(n, depth + 1)) return true;
+                }
+                return false;
+            },
+            .block, .block_semicolon => {
+                const members = ast.extraDataSlice(ast.nodeData(node).extra_range, Node.Index);
+                for (members) |stmt| {
+                    if (self.blockHasBreakCall(stmt, depth + 1)) return true;
+                }
+                return false;
+            },
+            else => return false,
         }
     }
 

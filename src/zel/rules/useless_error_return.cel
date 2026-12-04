@@ -2,8 +2,10 @@ zel.Rule{
   id: "useless-error-return",
   target: "decl",
   severity: "warning",
-  condition: node.kind == "fn" && !node.is_extern && node.has_error_union_return &&
+  condition: node.kind == "fn" && node.name != "" && !node.is_extern &&
+    node.has_error_union_return &&
     !node.body_has_try && !node.body_has_catch && !node.body_has_error_literal &&
-    !node.body_has_return_call,
+    !node.body_has_return_call &&
+    !(node.params.size() > 0 && node.params[0].type in ["*anyopaque", "*const anyopaque"]),
   message: "function '" + node.name + "' returns an error union but can never return an error"
 }
