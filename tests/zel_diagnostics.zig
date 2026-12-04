@@ -192,3 +192,48 @@ test "no-underscore-prefix exempts discard '_' but flags prefixed names" {
         .{ .code = "no-underscore-prefix", .line = 0, .severity = .Warning },
     }, &.{});
 }
+
+test "homeless-try allows try in test blocks but flags non-error fns" {
+    // exempt: test block has implicit anyerror!void return type
+    try testZelDiagnostics(
+        \\fn fail() !u32 { return error.Oops; }
+        \\test "allows try" {
+        \\    _ = try fail();
+        \\}
+    , &.{}, &.{"homeless-try"});
+    // flagged: try in a non-error function
+    try testZelDiagnostics(
+        \\fn fail() !u32 { return error.Oops; }
+        \\fn bad() void {
+        \\    _ = try fail();
+        \\}
+    , &.{
+        .{ .code = "homeless-try", .line = 2, .severity = .Error },
+    }, &.{});
+    // flagged: try inside a nested non-error fn inside a test block
+    try testZelDiagnostics(
+        \\fn fail() !u32 { return error.Oops; }
+        \\test "nested non-error fn" {
+        \\    const Helper = struct {
+        \\        fn bad() void {
+        \\            _ = try fail();
+        \\        }
+        \\    };
+        \\    _ = Helper;
+        \\}
+    , &.{
+        .{ .code = "homeless-try", .line = 4, .severity = .Error },
+    }, &.{});
+    // exempt: try inside a nested error-returning fn inside a test block
+    try testZelDiagnostics(
+        \\fn fail() !u32 { return error.Oops; }
+        \\test "nested error fn" {
+        \\    const Helper = struct {
+        \\        fn ok() !void {
+        \\            _ = try fail();
+        \\        }
+        \\    };
+        \\    try Helper.ok();
+        \\}
+    , &.{}, &.{"homeless-try"});
+}

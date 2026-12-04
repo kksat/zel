@@ -766,10 +766,12 @@ const Walker = struct {
                 const lc = self.lineCol(ast.firstToken(node));
                 fact.line = lc.line;
                 fact.column = lc.column;
-                const saved_test = self.ctx.in_test;
+                const saved_ctx = self.ctx;
                 self.ctx.in_test = true;
+                // A `test` block has an implicit `anyerror!void` return type.
+                self.ctx.fn_has_error_union = true;
                 try self.walkNode(body);
-                self.ctx.in_test = saved_test;
+                self.ctx = saved_ctx;
                 try self.decl_facts.append(self.alloc, fact);
             },
             .container_field, .container_field_align, .container_field_init => {
@@ -1574,6 +1576,7 @@ const Walker = struct {
         fact.line = lc.line;
         fact.column = lc.column;
         fact.in_error_fn = self.ctx.fn_has_error_union or containsBang(self.ctx.fn_return_type);
+        fact.in_test = self.ctx.in_test;
         try self.expr_facts.append(self.alloc, fact);
         const operand = ast.nodeData(node).node;
         try self.walkNode(operand);

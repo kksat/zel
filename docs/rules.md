@@ -686,7 +686,8 @@ fn alsoBad() void {
 ```
 
 **Rationale:** this is a compile error; zel reports it early with a
-clearer position. (Derived from the written return type.)
+clearer position. (Derived from the written return type; `test` blocks
+implicitly return `anyerror!void` and allow `try`.)
 
 ## Calls
 
