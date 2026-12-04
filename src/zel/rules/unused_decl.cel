@@ -4,6 +4,6 @@ zel.Rule{
   severity: "warning",
   condition: node.is_container_level && node.kind in ["fn", "const", "var"] &&
     !node.is_pub && !node.is_export && !node.is_extern && !node.is_discard &&
-    node.name != "main" && node.references == 0 && node.init_kind != "import",
+    node.name != "" && node.name != "main" && node.references == 0 && node.init_kind != "import",
   message: "declaration '" + node.name + "' is never used"
 }

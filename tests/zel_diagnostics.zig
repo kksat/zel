@@ -299,3 +299,31 @@ test "var-snake-case exempts type and fn aliases but flags value bindings" {
         .{ .code = "var-snake-case", .line = 0, .severity = .Warning },
     }, &.{});
 }
+
+test "unused-decl ignores fn-pointer types but flags unused decls" {
+    // exempt: vtable fn-pointer fields, fn-pointer type alias, fn-typed param
+    try testZelDiagnostics(
+        \\pub const VTable = struct {
+        \\    run: *const fn (ptr: *anyopaque) anyerror!void,
+        \\    has: *const fn (ptr: *anyopaque, name: []const u8) bool,
+        \\};
+        \\pub const Env = *const fn (name: []const u8) ?[]u8;
+        \\pub fn runWith(check: *const fn (u32) bool) bool {
+        \\    return check(1);
+        \\}
+    , &.{}, &.{"unused-decl"});
+    // flagged: genuinely unused private fn
+    try testZelDiagnostics(
+        \\fn isEmpty() bool {
+        \\    return true;
+        \\}
+    , &.{
+        .{ .code = "unused-decl", .line = 0, .severity = .Warning },
+    }, &.{});
+    // flagged: genuinely unused private const
+    try testZelDiagnostics(
+        \\const release = "v1";
+    , &.{
+        .{ .code = "unused-decl", .line = 0, .severity = .Warning },
+    }, &.{});
+}

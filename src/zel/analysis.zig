@@ -923,6 +923,28 @@ const Walker = struct {
         const ast = self.ast;
         const proto = self.fnProtoOf(node);
 
+        // Anonymous `fn (...) T` nodes are function type expressions (e.g.
+        // `*const fn (...) T` in vtable fields, type aliases, or params), not
+        // function declarations. Walk their signature type expressions only.
+        if (ast.nodeTag(node) != .fn_decl and proto.name_token == null) {
+            var pit = proto.iterate(ast);
+            while (pit.next()) |param| {
+                if (param.type_expr) |te| {
+                    const saved = self.stmt_ctx;
+                    self.stmt_ctx = .{};
+                    try self.walkNode(te);
+                    self.stmt_ctx = saved;
+                }
+            }
+            if (proto.ast.return_type.unwrap()) |rt| {
+                const saved = self.stmt_ctx;
+                self.stmt_ctx = .{};
+                try self.walkNode(rt);
+                self.stmt_ctx = saved;
+            }
+            return;
+        }
+
         var params = std.ArrayList(ParamFact).empty;
         var it = proto.iterate(ast);
         var position: i64 = 0;
