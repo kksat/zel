@@ -65,8 +65,12 @@ flags container-level `var`s in any container. The
 
 ### var-snake-case — warning, `decl` (ziglint Z006, zlint case-convention)
 
-Variable and constant names are snake_case. PascalCase is allowed only when
-the value is used as a type (a type alias such as `const Self = @This();`).
+Variable and constant names are snake_case. PascalCase is allowed for type
+and error aliases (such as `const Self = @This();`,
+`const Server = @import("server.zig").Server;`, `const Env = *const fn () void;`,
+or merged error sets). camelCase is allowed for function values and aliases
+(`node.init_is_fn`, such as `const runHelper = struct { fn run() void {} }.run;`,
+local function aliases, or camelCase members re-exported from imports).
 
 ```zig
 // bad
@@ -76,11 +80,13 @@ const PascalValue = 3;
 
 // good
 const snake_case_var = 1;
-const Self = @This();          // type alias: PascalCase is fine
+const Self = @This();                             // type alias: PascalCase is fine
+const Server = @import("server.zig").Server;      // imported type alias: PascalCase
+const filesOf = struct { fn run() void {} }.run;  // function value: camelCase
 ```
 
 **Rationale:** casing is the reader's first hint about what a name holds;
-values are snake_case, types are PascalCase.
+values are snake_case, types are PascalCase, and functions are camelCase.
 
 ### type-const-pascal-case — warning, `decl` (zlint case-convention)
 

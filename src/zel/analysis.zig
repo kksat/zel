@@ -112,6 +112,10 @@ const DeclFact = struct {
     has_safety_comment: bool = false,
     /// Name of the enclosing function for body-local declarations.
     enclosing_fn_name: []const u8 = "",
+    /// True when the declaration's initializer is or aliases a function value
+    /// (e.g. `struct { fn run(...) ... }.run`, `mod.camelFn`, local `fn` alias,
+    /// or function-pointer typed binding).
+    init_is_fn: bool = false,
 };
 
 const CallFact = struct {
@@ -1143,6 +1147,7 @@ const Walker = struct {
             fact.import_path = classification.import_path;
             fact.init_type_name = classification.type_name;
             fact.is_type_decl = isTypeInitKind(classification.kind);
+            fact.init_is_fn = self.initIsFn(init, type_node, classification.kind);
             if (std.mem.eql(u8, classification.kind, "typed_init") and classification.type_name.len > 0) {
                 if (name.len > 0) try self.local_types.put(name, classification.type_name);
             }
@@ -1754,6 +1759,18 @@ const Walker = struct {
                 return .{ .kind = "call" };
             },
             .fn_proto, .fn_proto_multi, .fn_proto_one, .fn_proto_simple => return .{ .kind = "fn" },
+            .merge_error_sets => return .{ .kind = "error_set" },
+            .ptr_type,
+            .ptr_type_aligned,
+            .ptr_type_sentinel,
+            .ptr_type_bit_range,
+            .array_type,
+            .array_type_sentinel,
+            .optional_type,
+            .error_union,
+            .anyframe_type,
+            => return .{ .kind = "type_expr" },
+            .error_value => return .{ .kind = "error_value" },
             .number_literal => {
                 const text = self.nodeText(init);
                 const is_float = std.mem.indexOfAny(u8, text, ".eE") != null;
@@ -1769,6 +1786,120 @@ const Walker = struct {
             },
             .enum_literal => return .{ .kind = "enum_literal" },
             else => return .{ .kind = "other" },
+        }
+    }
+
+    /// Whether `node_in` is a function or function-pointer type expression
+    /// (`fn (...) ...`, `*const fn (...) ...`, `?*const fn (...) ...`).
+    fn isFnTypeExpr(self: *Walker, node_in: Node.Index) bool {
+        const ast = self.ast;
+        var node = self.unwrapGrouped(node_in);
+        var depth: usize = 0;
+        while (depth < 16) : (depth += 1) {
+            switch (ast.nodeTag(node)) {
+                .fn_proto, .fn_proto_multi, .fn_proto_one, .fn_proto_simple => return true,
+                .optional_type => node = self.unwrapGrouped(ast.nodeData(node).node),
+                .ptr_type_aligned, .ptr_type_sentinel => node = self.unwrapGrouped(ast.nodeData(node).opt_node_and_node[1]),
+                .ptr_type, .ptr_type_bit_range => node = self.unwrapGrouped(ast.nodeData(node).extra_and_node[1]),
+                else => return false,
+            }
+        }
+        return false;
+    }
+
+    /// Whether `node_in` is rooted at an `@import(...)` call or an imported
+    /// module identifier (possibly through field accesses like `std.mem`).
+    fn isImportRooted(self: *Walker, node_in: Node.Index) bool {
+        const ast = self.ast;
+        var node = self.unwrapGrouped(node_in);
+        var depth: usize = 0;
+        while (depth < 32) : (depth += 1) {
+            switch (ast.nodeTag(node)) {
+                .field_access => {
+                    node = self.unwrapGrouped(ast.nodeData(node).node_and_token[0]);
+                },
+                .builtin_call, .builtin_call_comma, .builtin_call_two, .builtin_call_two_comma => {
+                    return std.mem.eql(u8, self.tokenText(ast.nodeMainToken(node)), "@import");
+                },
+                .identifier => {
+                    const ident = self.tokenText(ast.nodeMainToken(node));
+                    if (self.file_decls.get(ident)) |info| {
+                        return std.mem.eql(u8, info.init_kind, "import");
+                    }
+                    return false;
+                },
+                else => return false,
+            }
+        }
+        return false;
+    }
+
+    /// Whether a `const`/`var` initializer produces or aliases a function value.
+    fn initIsFn(self: *Walker, init_node: Node.Index, type_node: ?Node.Index, init_kind: []const u8) bool {
+        if (std.mem.eql(u8, init_kind, "fn")) return true;
+        if (type_node) |tn| {
+            if (self.isFnTypeExpr(tn)) return true;
+        }
+        const ast = self.ast;
+        const node = self.unwrapGrouped(init_node);
+        switch (ast.nodeTag(node)) {
+            .identifier => {
+                const ident = self.tokenText(ast.nodeMainToken(node));
+                if (self.file_decls.get(ident)) |info| {
+                    return std.mem.eql(u8, info.kind, "fn");
+                }
+                return false;
+            },
+            .field_access => {
+                const lhs_raw, const field_tok = ast.nodeData(node).node_and_token;
+                const lhs = self.unwrapGrouped(lhs_raw);
+                const member = self.tokenText(field_tok);
+                // Inline namespace idiom: `struct { fn run(...) ... }.run`.
+                switch (ast.nodeTag(lhs)) {
+                    .container_decl,
+                    .container_decl_trailing,
+                    .container_decl_two,
+                    .container_decl_two_trailing,
+                    .container_decl_arg,
+                    .container_decl_arg_trailing,
+                    .tagged_union,
+                    .tagged_union_trailing,
+                    .tagged_union_two,
+                    .tagged_union_two_trailing,
+                    .tagged_union_enum_tag,
+                    .tagged_union_enum_tag_trailing,
+                    => {
+                        for (self.containerMembers(lhs)) |m| {
+                            switch (ast.nodeTag(m)) {
+                                .fn_decl, .fn_proto, .fn_proto_multi, .fn_proto_one, .fn_proto_simple => {
+                                    const proto = self.fnProtoOf(m);
+                                    if (proto.name_token) |t| {
+                                        if (std.mem.eql(u8, self.tokenText(t), member)) return true;
+                                    }
+                                },
+                                else => {},
+                            }
+                        }
+                        return false;
+                    },
+                    .identifier => {
+                        const lhs_name = self.tokenText(ast.nodeMainToken(lhs));
+                        if (self.type_members.get(lhs_name)) |tm| {
+                            if (tm.infos.get(member)) |info| {
+                                return std.mem.eql(u8, info.kind, "fn");
+                            }
+                        }
+                    },
+                    else => {},
+                }
+                // Cross-file import member alias: `@import("...").camelFn` or
+                // `mod.camelFn` where `mod` is an import and the member is camelCase.
+                if (self.isImportRooted(lhs) and std.mem.eql(u8, classifyCase(member), "camel")) {
+                    return true;
+                }
+                return false;
+            },
+            else => return false,
         }
     }
 
@@ -2653,6 +2784,7 @@ fn declFactToCel(a: std.mem.Allocator, f: DeclFact, handle: i64) !Value {
     try b.putBool(a, "in_test", f.in_test);
     try b.putBool(a, "has_safety_comment", f.has_safety_comment);
     try b.putString(a, "enclosing_fn_name", f.enclosing_fn_name);
+    try b.putBool(a, "init_is_fn", f.init_is_fn);
     return b.finish(a);
 }
 

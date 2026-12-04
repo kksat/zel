@@ -261,3 +261,41 @@ test "global-var-decl exempts test-block locals but flags container vars" {
         .{ .code = "global-var-decl", .line = 1, .severity = .Information },
     }, &.{});
 }
+
+test "var-snake-case exempts type and fn aliases but flags value bindings" {
+    // exempt: PascalCase import-member, type-expr, error-set, error-value aliases
+    try testZelDiagnostics(
+        \\const Server = @import("server.zig").Server;
+        \\const Env = *const fn () void;
+        \\const Fingerprint = [32]u8;
+        \\const ParseError = error{A} || error{B};
+        \\const Unsupported = error.Unsupported;
+    , &.{}, &.{"var-snake-case"});
+    // exempt: camelCase function values and aliases
+    try testZelDiagnostics(
+        \\const dom = @import("dom.zig");
+        \\fn localHelper() void {}
+        \\const filesOf = struct { fn run() void {} }.run;
+        \\const uriToPath = @import("paths.zig").uriToPath;
+        \\const mapKeys = dom.mapKeys;
+        \\const aliasHelper = localHelper;
+    , &.{}, &.{"var-snake-case"});
+    // flagged: camelCase value alias
+    try testZelDiagnostics(
+        \\const badName = 42;
+    , &.{
+        .{ .code = "var-snake-case", .line = 0, .severity = .Warning },
+    }, &.{});
+    // flagged: SCREAMING_CASE constant
+    try testZelDiagnostics(
+        \\const BAD = 1;
+    , &.{
+        .{ .code = "var-snake-case", .line = 0, .severity = .Warning },
+    }, &.{});
+    // flagged: PascalCase non-type literal value
+    try testZelDiagnostics(
+        \\const BadPascal = 3;
+    , &.{
+        .{ .code = "var-snake-case", .line = 0, .severity = .Warning },
+    }, &.{});
+}

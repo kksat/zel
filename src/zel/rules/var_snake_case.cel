@@ -3,8 +3,9 @@ zel.Rule{
   target: "decl",
   severity: "warning",
   condition: node.kind in ["const", "var"] && !node.is_type_decl && !node.is_discard &&
-    (node.name_case in ["camel", "screaming"] ||
+    (node.name_case == "screaming" ||
+     (node.name_case == "camel" && !node.init_is_fn) ||
      (node.name_case == "pascal" &&
-      !(node.init_kind in ["identifier", "field_access", "enum_literal", "call", "fn", "this"]))),
+      !(node.init_kind in ["identifier", "field_access", "enum_literal", "call", "fn", "this", "import", "type_expr", "error_value"]))),
   message: "variable '" + node.name + "' should be snake_case"
 }
