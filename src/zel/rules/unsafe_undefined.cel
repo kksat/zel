@@ -5,6 +5,7 @@ zel.Rule{
   condition: (node.kind == "var" || node.kind == "const") && node.init_kind == "undefined" &&
     !node.in_test && !node.has_safety_comment &&
     !node.type_annotation.startsWith("[") &&
+    !(!node.is_container_level && node.addr_taken_before_read) &&
     !(node.enclosing_fn_name == "deinit" || node.enclosing_fn_name == "destroy" ||
       node.enclosing_fn_name == "reset"),
   message: "'" + node.name + "' is initialized to undefined; reading uninitialized memory is undefined behavior in release builds"

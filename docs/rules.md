@@ -775,11 +775,14 @@ var arr: [10]u8 = undefined; // arrays are exempt
 ```
 
 **Rationale:** reading uninitialized memory is undefined behavior in
-release builds. Exemptions (zlint semantics): array-typed declarations,
-a `// SAFETY:` comment on the line above, `test` blocks, and destructors
-(`deinit`/`destroy`/`reset`). Container **fields** defaulting to
-`undefined` are always flagged (see unsafe-undefined-field) — arrays
-included. `x.* = undefined` invalidation and type whitelists are not
+release builds. Exemptions: array-typed declarations, a `// SAFETY:` comment
+on the line above, `test` blocks, destructors (`deinit`/`destroy`/`reset`),
+and function locals whose first use in the enclosing function body takes their
+address (`&x`, the out-param fill idiom) or calls an in-place initializer
+(`x.init(...)`) before any plain read (`node.addr_taken_before_read`).
+Container-level declarations (`var g: T = undefined;`) and container **fields**
+defaulting to `undefined` (see unsafe-undefined-field) are never exempt via
+address-taking. `x.* = undefined` invalidation and type whitelists are not
 ported.
 
 ### unsafe-undefined-field — warning, `decl` (zlint unsafe-undefined, field case)

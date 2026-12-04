@@ -360,3 +360,56 @@ test "useless-error-return exempts fn-ptr contracts, vtable stubs, and switch-ar
         .{ .code = "useless-error-return", .line = 0, .severity = .Warning },
     }, &.{});
 }
+
+test "unsafe-undefined exempts out-param fill idiom but flags globals and reads-before-addr" {
+    // exempt: local filled via &x before any read
+    try testZelDiagnostics(
+        \\fn fill(out: *u32) void { out.* = 1; }
+        \\fn randomInt() u32 {
+        \\    var x: u32 = undefined;
+        \\    fill(&x);
+        \\    return x;
+        \\}
+    , &.{}, &.{"unsafe-undefined"});
+    // exempt: local initialized via x.init(...) before any read
+    try testZelDiagnostics(
+        \\const Reader = struct {
+        \\    pub fn init(self: *Reader) void { _ = self; }
+        \\};
+        \\fn useReader() void {
+        \\    var r: Reader = undefined;
+        \\    r.init();
+        \\}
+    , &.{}, &.{"unsafe-undefined"});
+    // flagged: local read before &x
+    try testZelDiagnostics(
+        \\fn fill(out: *u32) void { out.* = 1; }
+        \\fn bad() u32 {
+        \\    var x: u32 = undefined;
+        \\    const y = x;
+        \\    fill(&x);
+        \\    return y;
+        \\}
+    , &.{
+        .{ .code = "unsafe-undefined", .line = 2, .severity = .Warning },
+    }, &.{});
+    // flagged: local never address-taken
+    try testZelDiagnostics(
+        \\fn badLocal() u32 {
+        \\    var x: u32 = undefined;
+        \\    return x;
+        \\}
+    , &.{
+        .{ .code = "unsafe-undefined", .line = 1, .severity = .Warning },
+    }, &.{});
+    // flagged: container-level global undefined (even if address taken in a fn)
+    try testZelDiagnostics(
+        \\var global_io: u32 = undefined;
+        \\fn initGlobal() void {
+        \\    const p = &global_io;
+        \\    p.* = 1;
+        \\}
+    , &.{
+        .{ .code = "unsafe-undefined", .line = 0, .severity = .Warning },
+    }, &.{});
+}

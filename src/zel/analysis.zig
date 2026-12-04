@@ -116,6 +116,10 @@ const DeclFact = struct {
     /// (e.g. `struct { fn run(...) ... }.run`, `mod.camelFn`, local `fn` alias,
     /// or function-pointer typed binding).
     init_is_fn: bool = false,
+    /// True for a function-local `= undefined` declaration whose first use in
+    /// the enclosing function body takes its address (`&x`) or calls an
+    /// in-place initializer (`x.init(...)`), before any plain read.
+    addr_taken_before_read: bool = false,
 };
 
 const CallFact = struct {
@@ -192,6 +196,12 @@ const LineFact = struct {
     indent: i64,
 };
 
+const UndefLocal = struct {
+    name: []const u8,
+    decl_fact_idx: usize,
+    resolved: bool = false,
+};
+
 const FnBodyState = struct {
     assignments: std.ArrayList([]const u8),
     calls: std.ArrayList([]const u8),
@@ -207,6 +217,8 @@ const FnBodyState = struct {
     /// container-level decls excluded) — used by
     /// returned-stack-reference.
     locals: std.ArrayList([]const u8) = .empty,
+    /// Function-local `= undefined` decls awaiting their first use.
+    undef_locals: std.ArrayList(UndefLocal) = .empty,
 };
 
 pub const DeclInfo = struct {
@@ -857,17 +869,30 @@ const Walker = struct {
                     self.fn_stack.items[self.fn_stack.items.len - 1].has_error_literal = true;
                 }
             },
+            .address_of => {
+                const operand = ast.nodeData(node).node;
+                const inner = self.unwrapGrouped(operand);
+                if (ast.nodeTag(inner) == .identifier) {
+                    self.resolveUndefLocal(self.tokenText(ast.nodeMainToken(inner)), true);
+                }
+                try self.walkNode(operand);
+            },
+            .identifier => {
+                self.resolveUndefLocal(self.tokenText(ast.nodeMainToken(node)), false);
+            },
             .assign => {
                 const lhs, const rhs = ast.nodeData(node).node_and_node;
                 if (self.fn_stack.items.len > 0) {
                     const text = std.fmt.allocPrint(self.alloc, "{s} = {s}", .{ self.nodeText(lhs), self.nodeText(rhs) }) catch "";
                     try self.fn_stack.items[self.fn_stack.items.len - 1].assignments.append(self.alloc, text);
                 }
-                try self.walkNode(lhs);
                 const saved = self.stmt_ctx;
                 self.stmt_ctx = .{};
                 try self.walkNode(rhs);
                 self.stmt_ctx = saved;
+                if (ast.nodeTag(self.unwrapGrouped(lhs)) != .identifier) {
+                    try self.walkNode(lhs);
+                }
             },
             else => {
                 try self.walkChildren(node);
@@ -1216,6 +1241,15 @@ const Walker = struct {
         }
 
         try self.decl_facts.append(self.alloc, fact);
+        if (self.fn_stack.items.len > 0 and !fact.is_container_level and
+            std.mem.eql(u8, fact.init_kind, "undefined") and fact.name.len > 0 and !fact.is_discard)
+        {
+            const idx = self.decl_facts.items.len - 1;
+            try self.fn_stack.items[self.fn_stack.items.len - 1].undef_locals.append(self.alloc, .{
+                .name = fact.name,
+                .decl_fact_idx = idx,
+            });
+        }
     }
 
     fn walkContainerField(self: *Walker, node: Node.Index) !void {
@@ -1341,6 +1375,18 @@ const Walker = struct {
         }
 
         try self.call_facts.append(self.alloc, fact);
+
+        // Calling `x.init(...)` on an undefined local takes `*Self` implicitly.
+        {
+            const fn_expr = self.unwrapGrouped(call.ast.fn_expr);
+            if (ast.nodeTag(fn_expr) == .field_access) {
+                const lhs_raw, const field_tok = ast.nodeData(fn_expr).node_and_token;
+                const lhs = self.unwrapGrouped(lhs_raw);
+                if (ast.nodeTag(lhs) == .identifier and std.mem.eql(u8, self.tokenText(field_tok), "init")) {
+                    self.resolveUndefLocal(self.tokenText(ast.nodeMainToken(lhs)), true);
+                }
+            }
+        }
 
         try self.walkNode(call.ast.fn_expr);
 
@@ -1658,6 +1704,24 @@ const Walker = struct {
             }
         }
         return "";
+    }
+
+    fn resolveUndefLocal(self: *Walker, name: []const u8, is_addr_or_init: bool) void {
+        if (self.fn_stack.items.len == 0) return;
+        const locals = self.fn_stack.items[self.fn_stack.items.len - 1].undef_locals.items;
+        var i = locals.len;
+        while (i > 0) {
+            i -= 1;
+            if (std.mem.eql(u8, locals[i].name, name)) {
+                if (!locals[i].resolved) {
+                    locals[i].resolved = true;
+                    if (is_addr_or_init) {
+                        self.decl_facts.items[locals[i].decl_fact_idx].addr_taken_before_read = true;
+                    }
+                }
+                return;
+            }
+        }
     }
 
     fn isLocalInCurrentFn(self: *Walker, name: []const u8) bool {
@@ -2897,6 +2961,7 @@ fn declFactToCel(a: std.mem.Allocator, f: DeclFact, handle: i64) !Value {
     try b.putBool(a, "has_safety_comment", f.has_safety_comment);
     try b.putString(a, "enclosing_fn_name", f.enclosing_fn_name);
     try b.putBool(a, "init_is_fn", f.init_is_fn);
+    try b.putBool(a, "addr_taken_before_read", f.addr_taken_before_read);
     return b.finish(a);
 }
 
