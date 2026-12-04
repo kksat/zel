@@ -169,3 +169,26 @@ test "unsafe-undefined (zlint port) with exemptions" {
         .{ .code = "unsafe-undefined-field", .line = 0, .severity = .Warning },
     }, &.{});
 }
+
+test "no-underscore-prefix exempts discard '_' but flags prefixed names" {
+    // exempt: plain '_' discard parameters
+    try testZelDiagnostics(
+        \\fn emptyFind(_: *anyopaque, _: usize) void {}
+    , &.{}, &.{"no-underscore-prefix"});
+    // flagged: underscore-prefixed param, fn, and field
+    try testZelDiagnostics(
+        \\fn good(_foo: u32) void { _ = _foo; }
+    , &.{
+        .{ .code = "no-underscore-prefix", .line = 0, .severity = .Warning },
+    }, &.{});
+    try testZelDiagnostics(
+        \\fn _helper() void {}
+    , &.{
+        .{ .code = "no-underscore-prefix", .line = 0, .severity = .Warning },
+    }, &.{});
+    try testZelDiagnostics(
+        \\const S = struct { _arena: u32 };
+    , &.{
+        .{ .code = "no-underscore-prefix", .line = 0, .severity = .Warning },
+    }, &.{});
+}

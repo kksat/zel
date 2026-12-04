@@ -2,7 +2,7 @@ zel.Rule{
   id: "no-underscore-prefix",
   target: "decl",
   severity: "warning",
-  condition: node.kind in ["fn", "field", "param"] &&
+  condition: node.kind in ["fn", "field", "param"] && !node.is_discard &&
     node.name.startsWith("_") && !node.name.startsWith("__"),
   message: "'" + node.name + "': avoid underscore prefixes; Zig has 'pub' for visibility and '_' for discards"
 }
