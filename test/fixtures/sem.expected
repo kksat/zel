@@ -8,6 +8,5 @@ test/fixtures/sem/main.zig:25:5: warning: unsafe-undefined: 'uninit' is initiali
 test/fixtures/sem/main.zig:28:5: info: global-var-decl: global var declaration: mutable container-level state; prefer const
 test/fixtures/sem/main.zig:30:5: info: global-var-decl: global var declaration: mutable container-level state; prefer const
 test/fixtures/sem/main.zig:34:5: warning: unsafe-undefined-field: field 'bad_field' defaults to undefined; force consumers to initialize it
-test/fixtures/sem/main.zig:44:9: info: global-var-decl: global var declaration: mutable container-level state; prefer const
 test/fixtures/sem/main.zig:49:5: warning: deprecated-call: call to deprecated 'lib.oldThing': see its doc comment in lib.zig
-12 problems found
+11 problems found

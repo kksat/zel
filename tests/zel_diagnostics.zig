@@ -237,3 +237,27 @@ test "homeless-try allows try in test blocks but flags non-error fns" {
         \\}
     , &.{}, &.{"homeless-try"});
 }
+
+test "global-var-decl exempts test-block locals but flags container vars" {
+    // exempt: local var inside a test block
+    try testZelDiagnostics(
+        \\test "local var" {
+        \\    var count: u32 = 0;
+        \\    count += 1;
+        \\}
+    , &.{}, &.{"global-var-decl"});
+    // flagged: top-level file container var
+    try testZelDiagnostics(
+        \\var global_counter: u32 = 0;
+    , &.{
+        .{ .code = "global-var-decl", .line = 0, .severity = .Information },
+    }, &.{});
+    // flagged: struct container-level var
+    try testZelDiagnostics(
+        \\const Holder = struct {
+        \\    var state: u32 = 0;
+        \\};
+    , &.{
+        .{ .code = "global-var-decl", .line = 1, .severity = .Information },
+    }, &.{});
+}

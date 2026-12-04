@@ -768,8 +768,10 @@ const Walker = struct {
                 fact.column = lc.column;
                 const saved_ctx = self.ctx;
                 self.ctx.in_test = true;
-                // A `test` block has an implicit `anyerror!void` return type.
+                // A `test` block has an implicit `anyerror!void` return type
+                // and its body statements are function-scoped, not container-level.
                 self.ctx.fn_has_error_union = true;
+                self.ctx.is_container_level = false;
                 try self.walkNode(body);
                 self.ctx = saved_ctx;
                 try self.decl_facts.append(self.alloc, fact);
